@@ -14,7 +14,7 @@ A 3D dashboard card for Home Assistant that puts your Tesla front and centre: a 
 - **Charger next to the car**: a Wall Connector on a pedestal while charging at a normal (AC) charger, with the handle in the charge port and the light bar showing the state (green running while charging, blue when plugged in but not charging); a Supercharger V4 while fast charging. Option to show the Wall Connector always (cable coiled when unplugged) or no charger at all.
 - **Controls menu on the right**, grouped like iOS Settings: security, climate, charging, doors & windows, quick actions. You choose which ones appear.
 - **Shortcut row** under the car (lights, horn, climate, windows, frunk… you pick).
-- Light and dark mode (follows Home Assistant or set it yourself), Portuguese and English.
+- Light and dark mode (follows Home Assistant or set it yourself), English, Portuguese and German (German translation by dedeyo).
 - Safety prompts before unlocking or opening the frunk/trunk.
 - Ventilated front seats (Tessie, Teslemetry, Tesla Custom Integration): tap the seat icon to switch between heating and ventilating; the icon shows which one the level buttons will use.
 

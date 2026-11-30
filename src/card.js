@@ -5,7 +5,7 @@ import './editor.js';
 import { CarScene } from './scene.js';
 import { REPO, client, feedbackUrl } from './feedback.js';
 
-export const VERSION = '1.5.0';
+export const VERSION = '1.6.0';
 const modelInfo = key => MODELS[key] || MODELS[DEFAULT_MODEL];
 const modelUrl = m => new URL('./' + m.file, import.meta.url).href;
 const BAD = new Set(['unavailable', 'unknown', '', null, undefined]);
@@ -430,7 +430,7 @@ class GarageForTeslaCard extends HTMLElement {
   _buildMenu() {
     const menu = this.$.menu; this._rows = [];
     const keys = this._menuKeys();
-    const title = lang(this._hass) === 'pt' ? 'Controlos' : 'Controls';
+    const title = this._t('menu_title');
     menu.innerHTML = `<span class="grab"></span><div class="mh"><h2>${esc(title)}</h2><button class="x" aria-label="${esc(this._t('close'))}"><ha-icon icon="mdi:close"></ha-icon></button></div>`;
     menu.querySelector('.x').onclick = () => this._menu(false);
     this.shadowRoot.querySelector('.menubtn span').textContent = title;
@@ -446,7 +446,7 @@ class GarageForTeslaCard extends HTMLElement {
     this._feedback(menu);
     const cr = document.createElement('div'); cr.className = 'credit';
     const mc = modelInfo(this._config.car_model).credit;
-    cr.innerHTML = `Garage for Tesla ${VERSION} · ${lang(this._hass) === 'pt' ? 'Sem ligação à Tesla, Inc.' : 'Not affiliated with Tesla, Inc.'}<br>${esc(this._t('model_credit'))}: <a href="${esc(mc.url)}" target="_blank" rel="noopener">“${esc(mc.title)}”</a> · ${esc(mc.author)} · <a href="${esc(mc.licenseUrl)}" target="_blank" rel="noopener">${esc(mc.license)}</a>`;
+    cr.innerHTML = `Garage for Tesla ${VERSION} · ${esc(this._t('not_affiliated'))}<br>${esc(this._t('model_credit'))}: <a href="${esc(mc.url)}" target="_blank" rel="noopener">“${esc(mc.title)}”</a> · ${esc(mc.author)} · <a href="${esc(mc.licenseUrl)}" target="_blank" rel="noopener">${esc(mc.license)}</a>`;
     menu.appendChild(cr);
   }
 
@@ -570,7 +570,7 @@ class GarageForTeslaCard extends HTMLElement {
   _hiddenByDefault(k) { return HIDDEN_BY_DEFAULT.includes(k) && !(k === 'steering_level' && !this._ent('steering_heat')); }
   _segLabel(op, i, all) {
     const o = String(op).toLowerCase().replace(/^(heat|cool) /, '');   // Tesla Custom: "Heat Low", "Cool High"…
-    if (o === 'off') return lang(this._hass) === 'pt' ? 'Desl.' : 'Off';
+    if (o === 'off') return this._t('off_short');
     // só dois níveis (volante: Low/High) → 1 e 2
     const two = all && !all.some(v => /medium$/i.test(String(v)));
     const m = { low: '1', medium: '2', high: two ? '2' : '3', '1': '1', '2': '2', '3': '3', auto: 'Auto' };

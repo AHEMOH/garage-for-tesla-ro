@@ -221,12 +221,34 @@ let LAG = (+q.get('lag') || 0) * 1000, lagT;
 window.__calls = log;
 const card = document.createElement('garage-for-tesla-card');
 let hass;
+// idioma do HA: ?lang=en (no mockup muda com a opção "Idioma"); 'en' é o que o HA usa com o perfil em English
+let LANG = q.get('lang') || 'pt-PT';
+const isPT = () => LANG.toLowerCase().startsWith('pt');
+const isDE = () => LANG.toLowerCase().startsWith('de');
+// sistema de unidades do HA: ?units=imperial (no mockup muda com a opção "Unidades")
+// os estados guardam-se sempre em métrico; com imperial o HA entrega-os já convertidos (milhas, mph, °F, psi), como faz quando o sistema é "US customary"
+let IMP = q.get('units') === 'imperial';
+const r1 = x => Math.round(x * 10) / 10, cToF = c => c * 9 / 5 + 32, fToC = f => (f - 32) * 5 / 9;
+const CONV = { km: ['mi', v => v * 0.621371], 'km/h': ['mph', v => v * 0.621371], '°C': ['°F', cToF], bar: ['psi', v => v * 14.5038] };
+function view(s) {
+  if (!IMP) return s;
+  const a = s.attributes, c = CONV[a.unit_of_measurement];
+  if (c) { const n = parseFloat(s.state); return { ...s, state: isNaN(n) ? s.state : String(r1(c[1](n))), attributes: { ...a, unit_of_measurement: c[0] } }; }
+  if (s.entity_id.startsWith('climate.')) {   // clima em °F: graus inteiros, de 1 em 1
+    const F = v => v == null ? v : Math.round(cToF(v));
+    return { ...s, attributes: { ...a, temperature: F(a.temperature), min_temp: F(a.min_temp), max_temp: F(a.max_temp), current_temperature: a.current_temperature == null ? a.current_temperature : r1(cToF(a.current_temperature)), target_temp_step: 1 } };
+  }
+  return s;
+}
+const UNITS = () => IMP
+  ? { length: 'mi', temperature: '°F', pressure: 'psi', mass: 'lb', volume: 'gal', wind_speed: 'mph', accumulated_precipitation: 'in' }
+  : { length: 'km', temperature: '°C', pressure: 'Pa', mass: 'g', volume: 'L', wind_speed: 'm/s', accumulated_precipitation: 'mm' };
 function push() {
-  hass = { states: { ...states }, entities, config: { version: '2026.11.2' }, devices: {
+  hass = { states: Object.fromEntries(Object.entries(states).map(([k, s]) => [k, view(s)])), entities, config: { version: '2026.11.2', unit_system: UNITS() }, devices: {
       ...(INTEG !== 'teslamate' ? { [DEV]: { id: DEV, name: 'K.I.T.T.', name_by_user: q.get('name') || 'K.I.T.T.', manufacturer: 'Tesla', model: 'Model 3' } } : {}),
       ...(INTEG === 'teslamate' || INTEG === 'fleet_tm' ? { [TM]: { id: TM, name: 'K.I.T.T.', name_by_user: null, manufacturer: 'Tesla', model: 'Model 3 LR' } } : {}) },
-    locale: { language: q.get('lang') || 'pt-PT' }, language: q.get('lang') || 'pt-PT', themes: { darkMode: q.get('theme') !== 'light' },
-    formatEntityState: s => s.state === 'home' ? 'Casa' : s.state,
+    locale: { language: LANG }, language: LANG, themes: { darkMode: q.get('theme') !== 'light' },
+    formatEntityState: s => s.state === 'home' ? (isPT() ? 'Casa' : isDE() ? 'Zuhause' : 'Home') : s.state,
     callService: async (d, s, data) => {
       log.push([d, s, data]); await new Promise(r => setTimeout(r, 500));
       const id = data.entity_id, cur = states[id]; if (!cur) return;
@@ -241,7 +263,7 @@ function push() {
       if (d === 'climate') {
         const f = cur.attributes.supported_features || 0; // recusa como o HA quando a entidade não aceita o comando
         if ((s === 'turn_on' && !(f & 128)) || (s === 'turn_off' && !(f & 256))) throw new Error(`Entity ${id} does not support action climate.${s}`);
-        if (s === 'set_temperature') states[id] = { ...cur, attributes: { ...cur.attributes, temperature: data.temperature } };
+        if (s === 'set_temperature') states[id] = { ...cur, attributes: { ...cur.attributes, temperature: IMP ? fToC(data.temperature) : data.temperature } };   // com imperial o cartão envia °F
         else if (s === 'set_hvac_mode' && LAG) { clearTimeout(lagT); lagT = setTimeout(() => { states[id] = { ...states[id], state: data.hvac_mode }; push(); }, LAG); } // Tesla Custom: o HA só sabe na leitura seguinte (fica o último pedido)
         else if (s === 'set_hvac_mode') set(data.hvac_mode); else set(s === 'turn_on' ? 'heat_cool' : 'off');
       }
@@ -272,8 +294,9 @@ function showEditor() {
   if (!edEl) {
     edEl = document.createElement('garage-for-tesla-card-editor');
     edEl.addEventListener('config-changed', e => { edCfg = e.detail.config; card.setConfig({ ...edCfg, ...extra }); edEl.setConfig(edCfg); });
-    edPanel.innerHTML = '<h3>Editor do cartão</h3>'; edPanel.appendChild(edEl);
+    edPanel.innerHTML = '<h3></h3>'; edPanel.appendChild(edEl);
   }
+  edPanel.querySelector('h3').textContent = isPT() ? 'Editor do cartão' : isDE() ? 'Karten-Editor' : 'Card editor';
   const base = { car_model: card._config.car_model, color: card._config.color, interior: card._config.interior || 'white', theme: card._config.theme, ...(card._config.charger ? { charger: card._config.charger } : {}), ...tmCfg() };
   edEl.hass = hass; edEl.setConfig(base);
 }
@@ -294,29 +317,55 @@ if (demo) {
     const ta = (rows, v) => { const t = document.createElement('textarea'); t.rows = rows; t.value = v || ''; t.style.cssText = `width:100%;box-sizing:border-box;margin-top:6px;padding:8px 10px;border-radius:8px;border:1px solid ${C.l};background:${C.i};color:${C.fg};font:14px/1.45 inherit;font-family:inherit;resize:vertical`; return t; };
     const o = document.createElement('div'); o.id = 'fbmock'; o.style.cssText = 'position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.55);overflow:auto;padding:24px 16px;box-sizing:border-box';
     const p = document.createElement('div'); p.style.cssText = `max-width:640px;margin:0 auto;padding:20px;box-sizing:border-box;border-radius:14px;background:${C.bg};color:${C.fg};font-size:14px;line-height:1.45`;
-    p.innerHTML = `<div style="padding:8px 12px;border-radius:8px;margin-bottom:16px;background:rgba(255,159,10,.18);font-size:13px">Imitação só para o protótipo: no cartão a sério abre o formulário no GitHub. Nada é enviado daqui.</div><h2 style="margin:0 0 4px;font-size:20px">${f.name}</h2><p style="margin:0 0 16px;color:${C.s}">${f.intro} English or Portuguese, as you prefer. <i>(Podes escrever em português.)</i><br>This page is public: please leave out your licence plate, VIN and location.</p>`;
+    p.innerHTML = `<div style="padding:8px 12px;border-radius:8px;margin-bottom:16px;background:rgba(255,159,10,.18);font-size:13px">${isPT() ? 'Imitação só para o protótipo: no cartão a sério abre o formulário no GitHub. Nada é enviado daqui.' : 'Prototype only: the real card opens this form on GitHub. Nothing is sent from here.'}</div><h2 style="margin:0 0 4px;font-size:20px">${f.name}</h2><p style="margin:0 0 16px;color:${C.s}">${f.intro} English or Portuguese, as you prefer. <i>(Podes escrever em português.)</i><br>This page is public: please leave out your licence plate, VIN and location.</p>`;
     const add = (l, d, t) => { const w = document.createElement('label'); w.style.cssText = 'display:block;margin-bottom:16px'; w.innerHTML = `<b>${l}</b>${d ? `<div style="color:${C.s};font-size:13px">${d}</div>` : ''}`; w.appendChild(t); p.appendChild(w); };
     add('Title *', '', ta(1)); f.f.forEach(([l, d, r]) => add(l, d, ta(r)));
     const info = u.searchParams.get('info') || ''; add('Card details', 'Filled in by the card. You can change or delete anything here.', ta(info.split('\n').length, info));
-    const b = document.createElement('button'); b.textContent = 'Fechar'; b.style.cssText = `width:100%;height:44px;border:0;border-radius:10px;font:600 15px inherit;font-family:inherit;background:${C.fg};color:${C.bg};cursor:pointer`; b.onclick = () => o.remove(); p.appendChild(b);
+    const b = document.createElement('button'); b.textContent = isPT() ? 'Fechar' : 'Close'; b.style.cssText = `width:100%;height:44px;border:0;border-radius:10px;font:600 15px inherit;font-family:inherit;background:${C.fg};color:${C.bg};cursor:pointer`; b.onclick = () => o.remove(); p.appendChild(b);
     o.appendChild(p); document.body.appendChild(o);
   });
   const C = { model: MODEL, theme: 'dark', color: 'pearl_white', interior: 'white', chg: 'off', wc: 'plugged', mobile: false };
-  const PT = { language: 'pt-PT', locale: { language: 'pt-PT' } };
-  const colOpts = () => MODELS[C.model].colors.map(k => `<option value="${k}"${k === C.color ? ' selected' : ''}>${t(PT, k)}</option>`).join('');
-  demo.innerHTML = `<b>Mockup · Garage for Tesla</b><span class="sp"></span>
-    <label>Modelo <select id="dModel">${Object.entries(MODELS).map(([k, m]) => `<option value="${k}">${m.name.replace('Model', 'Model')}</option>`).join('')}</select></label>
-    <label>Tema <select id="dTheme"><option value="dark">Escuro</option><option value="light">Claro</option></select></label>
-    <label>Cor <select id="dColor">${colOpts()}</select></label>
-    <label>Interior <select id="dInt"><option value="white">Branco</option><option value="black">Preto</option></select></label>
-    <label>Carga <select id="dChg"><option value="off">Cabo desligado</option><option value="wc">A carregar (normal)</option><option value="stopped">Cabo ligado, sem carregar</option><option value="sc">A carregar (Supercharger)</option></select></label>
-    <label>Carregador <select id="dWc"><option value="plugged">Só com o cabo ligado</option><option value="always">Sempre</option><option value="off">Nunca</option></select></label>
-    <label><input type="checkbox" id="dTw"> Aviso de pneu</label>
-    <label><input type="checkbox" id="dDoor"> Porta aberta</label>
-    <label><input type="checkbox" id="dUnl"> Destrancado</label>
-    <label><input type="checkbox" id="dMob"> Telemóvel</label>
-    <label>Integração <select id="dIntg"><option value="tessie">Tessie / Teslemetry / Fleet</option><option value="custom">Tesla Custom</option><option value="teslamate">Só TeslaMate</option><option value="fleet_tm">Tesla Fleet + TeslaMate</option></select></label>
-    <label><input type="checkbox" id="dEd"> Editor</label>`;
+  // textos da barra nos dois idiomas (em inglês, as mesmas palavras do cartão: colour, tyre)
+  const BAR = {
+    pt: { lang: 'Idioma', units: 'Unidades', metric: 'Métricas (km)', imperial: 'Imperiais (milhas)', model: 'Modelo', theme: 'Tema', dark: 'Escuro', light: 'Claro', color: 'Cor', int: 'Interior', white: 'Branco', black: 'Preto',
+      chg: 'Carga', off: 'Cabo desligado', wc: 'A carregar (normal)', stopped: 'Cabo ligado, sem carregar', sc: 'A carregar (Supercharger)',
+      wcl: 'Carregador', plugged: 'Só com o cabo ligado', always: 'Sempre', never: 'Nunca',
+      tw: 'Aviso de pneu', door: 'Porta aberta', unl: 'Destrancado', mob: 'Telemóvel', intg: 'Integração', tmOnly: 'Só TeslaMate', ed: 'Editor' },
+    en: { lang: 'Language', units: 'Units', metric: 'Metric (km)', imperial: 'Imperial (miles)', model: 'Model', theme: 'Theme', dark: 'Dark', light: 'Light', color: 'Colour', int: 'Interior', white: 'White', black: 'Black',
+      chg: 'Charging', off: 'Cable unplugged', wc: 'Charging (normal)', stopped: 'Plugged in, not charging', sc: 'Charging (Supercharger)',
+      wcl: 'Charger', plugged: 'Only when plugged in', always: 'Always', never: 'Never',
+      tw: 'Tyre warning', door: 'Door open', unl: 'Unlocked', mob: 'Phone', intg: 'Integration', tmOnly: 'TeslaMate only', ed: 'Editor' },
+    de: { lang: 'Sprache', units: 'Einheiten', metric: 'Metrisch (km)', imperial: 'Imperial (Meilen)', model: 'Modell', theme: 'Design', dark: 'Dunkel', light: 'Hell', color: 'Lackfarbe', int: 'Innenraum', white: 'Weiß', black: 'Schwarz',
+      chg: 'Laden', off: 'Kabel nicht eingesteckt', wc: 'Lädt (normal)', stopped: 'Eingesteckt, lädt nicht', sc: 'Lädt (Supercharger)',
+      wcl: 'Ladestation', plugged: 'Nur wenn eingesteckt', always: 'Immer', never: 'Nie',
+      tw: 'Reifenwarnung', door: 'Tür offen', unl: 'Entriegelt', mob: 'Handy', intg: 'Integration', tmOnly: 'Nur TeslaMate', ed: 'Editor' },
+  };
+  const colOpts = () => MODELS[C.model].colors.map(k => `<option value="${k}"${k === C.color ? ' selected' : ''}>${t(hass, k)}</option>`).join('');
+  const bar = () => {
+    const L = BAR[isPT() ? 'pt' : isDE() ? 'de' : 'en'];
+    document.documentElement.lang = LANG;
+    demo.innerHTML = `<b>Mockup · Garage for Tesla</b><span class="sp"></span>
+    <label>${L.lang} <select id="dLang"><option value="pt-PT">Português</option><option value="en">English</option><option value="de">Deutsch</option></select></label>
+    <label>${L.units} <select id="dUnits"><option value="metric">${L.metric}</option><option value="imperial">${L.imperial}</option></select></label>
+    <label>${L.model} <select id="dModel">${Object.entries(MODELS).map(([k, m]) => `<option value="${k}">${m.name}</option>`).join('')}</select></label>
+    <label>${L.theme} <select id="dTheme"><option value="dark">${L.dark}</option><option value="light">${L.light}</option></select></label>
+    <label>${L.color} <select id="dColor">${colOpts()}</select></label>
+    <label>${L.int} <select id="dInt"><option value="white">${L.white}</option><option value="black">${L.black}</option></select></label>
+    <label>${L.chg} <select id="dChg"><option value="off">${L.off}</option><option value="wc">${L.wc}</option><option value="stopped">${L.stopped}</option><option value="sc">${L.sc}</option></select></label>
+    <label>${L.wcl} <select id="dWc"><option value="plugged">${L.plugged}</option><option value="always">${L.always}</option><option value="off">${L.never}</option></select></label>
+    <label><input type="checkbox" id="dTw"> ${L.tw}</label>
+    <label><input type="checkbox" id="dDoor"> ${L.door}</label>
+    <label><input type="checkbox" id="dUnl"> ${L.unl}</label>
+    <label><input type="checkbox" id="dMob"> ${L.mob}</label>
+    <label>${L.intg} <select id="dIntg"><option value="tessie">Tessie / Teslemetry / Fleet</option><option value="custom">Tesla Custom</option><option value="teslamate">${L.tmOnly}</option><option value="fleet_tm">Tesla Fleet + TeslaMate</option></select></label>
+    <label><input type="checkbox" id="dEd"> ${L.ed}</label>`;
+    // repõe o que estava escolhido
+    const $ = id => demo.querySelector('#' + id);
+    $('dLang').value = isPT() ? 'pt-PT' : isDE() ? 'de' : 'en'; $('dUnits').value = IMP ? 'imperial' : 'metric';$('dModel').value = C.model; $('dTheme').value = C.theme; $('dInt').value = C.interior;
+    $('dChg').value = C.chg; $('dWc').value = C.wc; $('dIntg').value = INTEG;
+    $('dTw').checked = !!C.tw; $('dDoor').checked = !!C.door; $('dUnl').checked = !!C.unl; $('dMob').checked = !!C.mobile; $('dEd').checked = !!C.ed;
+  };
+  bar();
   const app = document.getElementById('app');
   const apply = () => {
     card.setConfig({ car_model: C.model, color: C.color, interior: C.interior, theme: C.theme, charger: C.wc, ...extra, ...tmCfg() });
@@ -341,29 +390,37 @@ if (demo) {
     put('binary_sensor.' + TP + 'tpms_soft_warning_rl', C.tw ? 'on' : 'off'); put('sensor.' + TP + 'tpms_pressure_rl', C.tw ? '2.4' : '2.9');
     put('binary_sensor.' + TP + 'driver_front_door_open', C.door ? 'on' : 'off'); put('binary_sensor.' + TP + 'doors_open', C.door ? 'on' : 'off');
     put('lock.' + P + 'fechadura', C.unl ? 'unlocked' : 'locked'); put('binary_sensor.' + TP + 'locked', C.unl ? 'on' : 'off');
-    edPanel.style.display = C.ed ? '' : 'none'; if (C.ed) showEditor();
     LAG = CUSTOM ? 30000 : 0;   // Tesla Custom: o HA só sabe do clima na leitura seguinte
     app.classList.toggle('mobile', C.mobile);
     document.body.classList.toggle('light', C.theme === 'light');
     push();
+    edPanel.style.display = C.ed ? '' : 'none'; if (C.ed) showEditor();   // depois do push: o editor recebe o hass com o idioma certo
   };
-  demo.querySelector('#dModel').onchange = async e => {
-    const sel = e.target; sel.disabled = true; C.model = sel.value;
-    if (!MODELS[C.model].colors.includes(C.color)) C.color = MODELS[C.model].colors[0];
-    demo.querySelector('#dColor').innerHTML = colOpts();
-    extra = await glbFor(C.model); sel.disabled = false; apply();
-  };
-  demo.querySelector('#dTheme').onchange = e => { C.theme = e.target.value; apply(); };
-  demo.querySelector('#dColor').onchange = e => { C.color = e.target.value; apply(); };
-  demo.querySelector('#dInt').onchange = e => { C.interior = e.target.value; apply(); };
-  demo.querySelector('#dChg').onchange = e => { C.chg = e.target.value; apply(); };
-  demo.querySelector('#dWc').onchange = e => { C.wc = e.target.value; apply(); };
-  demo.querySelector('#dTw').onchange = e => { C.tw = e.target.checked; apply(); };
-  demo.querySelector('#dDoor').onchange = e => { C.door = e.target.checked; apply(); };
-  demo.querySelector('#dUnl').onchange = e => { C.unl = e.target.checked; apply(); };
-  demo.querySelector('#dMob').onchange = e => { C.mobile = e.target.checked; apply(); };
-  demo.querySelector('#dIntg').value = INTEG;
-  demo.querySelector('#dIntg').onchange = e => { INTEG = e.target.value; CUSTOM = INTEG === 'custom'; setup(); apply(); };
-  demo.querySelector('#dEd').onchange = e => { C.ed = e.target.checked; apply(); };
+  // um só ouvinte para a barra toda (a barra é refeita quando se muda o idioma)
+  demo.addEventListener('change', async e => {
+    const el = e.target, v = el.type === 'checkbox' ? el.checked : el.value;
+    switch (el.id) {
+      case 'dLang': LANG = v; push(); bar(); apply(); return;
+      case 'dModel':
+        el.disabled = true; C.model = v;
+        if (!MODELS[C.model].colors.includes(C.color)) C.color = MODELS[C.model].colors[0];
+        demo.querySelector('#dColor').innerHTML = colOpts();
+        extra = await glbFor(C.model); el.disabled = false; break;
+      case 'dUnits': IMP = v === 'imperial'; break;
+      case 'dTheme': C.theme = v; break;
+      case 'dColor': C.color = v; break;
+      case 'dInt': C.interior = v; break;
+      case 'dChg': C.chg = v; break;
+      case 'dWc': C.wc = v; break;
+      case 'dTw': C.tw = v; break;
+      case 'dDoor': C.door = v; break;
+      case 'dUnl': C.unl = v; break;
+      case 'dMob': C.mobile = v; break;
+      case 'dIntg': INTEG = v; CUSTOM = INTEG === 'custom'; setup(); break;
+      case 'dEd': C.ed = v; break;
+      default: return;
+    }
+    apply();
+  });
   apply();
 }
