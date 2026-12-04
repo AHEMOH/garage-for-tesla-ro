@@ -30,6 +30,15 @@ All were compressed (meshopt/WebP), rotated, and had materials renamed or split
 The same files are kept, before the build, in `src/*.glb` and `models/src/` (and, encoded, in
 `mock/car-model*.js`), under the same licences.
 
+## Map data (not part of this project)
+
+With `map: true` the card draws a small map from OpenStreetMap vector tiles that your own
+Home Assistant serves (`/api/map_tiles/…`, Shortbread schema). The data is
+© OpenStreetMap contributors (https://www.openstreetmap.org/copyright), Open Database
+Licence (https://opendatacommons.org/licenses/odbl/). No map data is contained in this
+repository or in `dist/`; the card shows "© OpenStreetMap" at the map and in its credit line.
+The tile used by the tests (`test/harness.js`) is invented and contains no OpenStreetMap data.
+
 ## Font
 
 The font embedded in the card for the energy written on the floor (`src/floorfont.js`) is a

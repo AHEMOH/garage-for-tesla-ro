@@ -15,6 +15,8 @@ A fork of [Garage for Tesla](https://github.com/diogopires21-alt/garage-for-tesl
 - **Doors, frunk and tailgate really open** on the Model Y (2025+) models: an open door swings out on its hinge with its window, handle, mirror and inner panel, the hood and the tailgate lift, and the camera backs off a little so everything stays in the picture. A courtesy light comes on inside, so you look into the cabin, the cargo area and the front trunk (with its tub) instead of into a black hole. The orange pulse stays on the open part.
 - **Model Y Standard (2026)** as its own `car_model`: no light bar across the front, a plain tailgate with a narrow black strip between the tail lamps, 18" wheels with the black "Aperture" covers (seven slanted spokes, seven-sided hub).
 - **Licence plate**: `plate: "GF T 2026E"` writes your plate on the front and the rear plate of the Model Y models; `plate_country: D` adds the blue EU band.
+- **Mini-map** (`map: true`): a faint street plan of where the car is, in a corner of the card behind the car, in the light or the dark look of the card. It is drawn by the card from the map data Home Assistant itself serves, see [Mini-map](#mini-map).
+- **Release notes**: in the info panel the software version is a link to the release notes of exactly that version.
 - **`language`**: `en`, `de` or `pt`, independent of the Home Assistant profile language.
 - **`fps`**: optional frame limit for tablets that show the card all day.
 - Its own card type, `custom:garage-for-tesla-ro-card`, so it can be installed next to the original.
@@ -50,11 +52,32 @@ What the panel shows:
 
 The time of the last reading is the newest change among the car's sensors. A sleeping car is not asked for fresh values.
 
+The **software version** (and the version of a waiting update) is a link: a tap opens the release notes of that version on [Not a Tesla App](https://www.notateslaapp.com/software-updates/history/) in a new tab (in English). Home Assistant itself only knows the version number; the Tesla integrations deliver no release notes. If an integration does name a page of its own (`release_url` of the update entity), that page is opened instead. It is a plain link: nothing is loaded from that site until you tap it. `release_notes: false` turns the version back into plain text, for example on a kiosk tablet without a way back.
+
 | Charging | Something open |
 |---|---|
 | ![Charging at home](docs/readonly-charging.png) | ![Unlocked, door, window and frunk open](docs/readonly-open.png) |
 | **Wide card: panel beside the car** | **Light theme** |
 | ![Wide card](docs/readonly-side.png) | ![Light theme, driver door open](docs/readonly-light.png) |
+
+### Mini-map
+
+```yaml
+map: true
+map_position: bottom-right   # bottom-right (default), bottom-left, top-right, top-left
+map_span: 400                # optional: metres shown across 300 px; default 400 while parked, 1500 while driving
+```
+
+| Under the info panel (wide card) | Beside the car (narrower card, light theme) |
+|---|---|
+| ![Mini-map under the info panel](docs/map-side.png) | ![Mini-map in the light theme](docs/map-light.png) |
+
+A schematic street plan without labels: streets by importance, railways, water, green areas and, in the close view, buildings; a blue dot for the car. It lies behind the car and fades out towards it. With the info panel beside the car, "bottom right" is the free corner under the panel.
+
+- **Where the data comes from:** OpenStreetMap vector tiles from Home Assistant's own map tile service (`/api/map_tiles/…`, **Home Assistant 2026.11 or newer**). The card asks only your Home Assistant, with the session the dashboard already has: the few small tiles around the car (one to four while parked), and new ones only when the car has moved out of them. No map service is contacted by the card and no API key is needed. On an older Home Assistant there is simply no map.
+- **The car is not involved:** the position is the one the `location` device tracker already has. Nothing is called, nothing wakes the car.
+- **Off by default**, because the map shows where the car is, which usually means where you live. Think of it before you post a screenshot.
+- Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [ODbL](https://opendatacommons.org/licenses/odbl/).
 
 ![Garage for Tesla](docs/preview-dark.png)
 
@@ -151,6 +174,10 @@ feedback: true                       # false hides "Suggest an idea" and "Report
 readonly: false                      # true: display only, see "Read-only mode" above
 info: [security, charging, climate, vehicle]   # read-only: sections of the info panel; false = no panel
 info_position: auto                  # read-only: auto, side, bottom
+release_notes: true                  # read-only: the software version links to its release notes; false = plain text
+map: false                           # true: mini-map of where the car is (Home Assistant 2026.11+), see "Mini-map" above
+map_position: bottom-right           # bottom-right, bottom-left, top-right, top-left
+map_span: 400                        # optional: metres across 300 px (default: 400 parked, 1500 driving)
 language: de                         # optional: en, de, pt (default: the Home Assistant language)
 fps: 30                              # optional: frame limit while the car is not being turned (default: no limit)
 entities:                            # optional overrides
@@ -230,6 +257,7 @@ Other:
 - Wall Connector, pedestal and Supercharger V4: made from scratch for this card (from Tesla's published dimensions), [MIT licence](LICENSE) like the code.
 - 3D engine: [three.js](https://threejs.org) (MIT).
 - Font for the energy on the floor: [Inter](https://github.com/rsms/inter) Light by The Inter Project Authors, [SIL Open Font License 1.1](third-party/Inter-OFL.txt) (only the characters it needs are embedded).
+- Mini-map: map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors ([ODbL](https://opendatacommons.org/licenses/odbl/)), as vector tiles in the [Shortbread](https://shortbread-tiles.org) schema served by your own Home Assistant. No map data is part of this project; the card draws what your Home Assistant delivers.
 - Code: [MIT licence](LICENSE). The 3D models and the font keep their own licences: see [third-party](third-party/README.md).
 
 ## Development
@@ -241,4 +269,4 @@ python -m http.server 8765    # in the repo root, for the test pages
 python test/readonly.py       # read-only mode: clicks everything, fails if a single service call is made
 ```
 
-`test/index.html?integ=fleet_de&model=modely_juniper&ro=1&cfglang=de` shows the read-only mode with the entities of the official Tesla Fleet integration on a German Home Assistant.
+`test/index.html?integ=fleet_de&model=modely_juniper&ro=1&cfglang=de` shows the read-only mode with the entities of the official Tesla Fleet integration on a German Home Assistant. Add `&map=1` for the mini-map: the test page serves one invented map tile (a street grid, a river, a park, houses) at invented coordinates, so no real place and no network is involved.
