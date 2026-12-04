@@ -79,4 +79,4 @@ class GarageForTeslaCardEditor extends HTMLElement {
     this._form.hass = h; this._form.data = data; this._form.schema = this._schema();
   }
 }
-if (!customElements.get('garage-for-tesla-card-editor')) customElements.define('garage-for-tesla-card-editor', GarageForTeslaCardEditor);
+if (!customElements.get('garage-for-tesla-ro-card-editor')) customElements.define('garage-for-tesla-ro-card-editor', GarageForTeslaCardEditor);

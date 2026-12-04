@@ -5,7 +5,9 @@ import './editor.js';
 import { CarScene } from './scene.js';
 import { REPO, client, feedbackUrl } from './feedback.js';
 
-export const VERSION = '1.6.0';
+export const VERSION = '1.6.0-ro.1';
+// Fork of Garage for Tesla (Diogo Pires, MIT): its own element name, so both cards can be installed side by side
+const TAG = 'garage-for-tesla-ro-card';
 const modelInfo = key => MODELS[key] || MODELS[DEFAULT_MODEL];
 const modelUrl = m => new URL('./' + m.file, import.meta.url).href;
 const BAD = new Set(['unavailable', 'unknown', '', null, undefined]);
@@ -39,7 +41,7 @@ function bgFor(paint, dark) {
 const TYRE_SVG = `<svg viewBox="0 0 34 70" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="3" width="24" height="64" rx="11"/><path d="M8 22h18M8 50h18" opacity=".6"/><rect x="1" y="12" width="4" height="10" rx="2" fill="currentColor"/><rect x="29" y="12" width="4" height="10" rx="2" fill="currentColor"/><rect x="1" y="48" width="4" height="10" rx="2" fill="currentColor"/><rect x="29" y="48" width="4" height="10" rx="2" fill="currentColor"/></svg>`;
 
 class GarageForTeslaCard extends HTMLElement {
-  static getConfigElement() { return document.createElement('garage-for-tesla-card-editor'); }
+  static getConfigElement() { return document.createElement(TAG + '-editor'); }
   static getStubConfig(hass) { const id = findTeslaVehicle(hass); return id ? { device_id: id, color: 'pearl_white' } : { color: 'pearl_white' }; }
 
   constructor() { super(); this.attachShadow({ mode: 'open' }); this._rows = []; this._busy = new Set(); this._optim = {}; this._seatMode = {}; }   // _seatMode: bancos com ventilação, 'heat' ou 'cool' (o que acontece ao escolher um nível)
@@ -665,9 +667,9 @@ class GarageForTeslaCard extends HTMLElement {
   _toast(msg) { const el = this.$.toast; el.textContent = msg; el.classList.add('show'); clearTimeout(this._toastT); this._toastT = setTimeout(() => el.classList.remove('show'), 2800); }
 }
 
-if (!customElements.get('garage-for-tesla-card')) customElements.define('garage-for-tesla-card', GarageForTeslaCard);
+if (!customElements.get(TAG)) customElements.define(TAG, GarageForTeslaCard);
 window.customCards = window.customCards || [];
-if (!window.customCards.some(c => c.type === 'garage-for-tesla-card')) {
-  window.customCards.push({ type: 'garage-for-tesla-card', name: 'Garage for Tesla', description: '3D dashboard for your Tesla (Tessie, Teslemetry, Tesla Fleet, Tesla Custom, TeslaMate).', preview: false, documentationURL: REPO });
+if (!window.customCards.some(c => c.type === TAG)) {
+  window.customCards.push({ type: TAG, name: 'Garage for Tesla RO', description: '3D dashboard for your Tesla with a read-only mode and an info panel (fork of Garage for Tesla).', preview: false, documentationURL: REPO });
 }
-console.info(`%c GARAGE FOR TESLA %c ${VERSION} `, 'background:#111;color:#fff;border-radius:4px 0 0 4px;padding:2px 6px', 'background:#e31937;color:#fff;border-radius:0 4px 4px 0;padding:2px 6px');
+console.info(`%c GARAGE FOR TESLA RO %c ${VERSION} `, 'background:#111;color:#fff;border-radius:4px 0 0 4px;padding:2px 6px', 'background:#e31937;color:#fff;border-radius:0 4px 4px 0;padding:2px 6px');

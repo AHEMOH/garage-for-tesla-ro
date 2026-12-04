@@ -219,7 +219,7 @@ const log = [];
 // ?lag=segundos: atraso da Tesla Custom a mostrar o novo estado do clima (no mockup, 30 s com a opção Tesla Custom)
 let LAG = (+q.get('lag') || 0) * 1000, lagT;
 window.__calls = log;
-const card = document.createElement('garage-for-tesla-card');
+const card = document.createElement('garage-for-tesla-ro-card');
 let hass;
 // idioma do HA: ?lang=en (no mockup muda com a opção "Idioma"); 'en' é o que o HA usa com o perfil em English
 let LANG = q.get('lang') || 'pt-PT';
@@ -292,7 +292,7 @@ document.head.appendChild(edCss); document.body.appendChild(edPanel);
 let edCfg = null, edEl = null;
 function showEditor() {
   if (!edEl) {
-    edEl = document.createElement('garage-for-tesla-card-editor');
+    edEl = document.createElement('garage-for-tesla-ro-card-editor');
     edEl.addEventListener('config-changed', e => { edCfg = e.detail.config; card.setConfig({ ...edCfg, ...extra }); edEl.setConfig(edCfg); });
     edPanel.innerHTML = '<h3></h3>'; edPanel.appendChild(edEl);
   }

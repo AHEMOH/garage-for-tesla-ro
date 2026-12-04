@@ -1,6 +1,6 @@
 // Ligações "Dar sugestão" / "Reportar problema": abrem um formulário no GitHub já com os dados técnicos.
 // Só vai o que está em details(): nunca o nome do carro, matrícula, localização ou nomes de entidades. Nada é enviado pelo cartão.
-export const REPO = 'https://github.com/diogopires21-alt/garage-for-tesla';
+export const REPO = 'https://github.com/AHEMOH/garage-for-tesla-ro';
 
 // app do HA ou navegador (sem modelo do aparelho)
 export function client(ua = navigator.userAgent) {
