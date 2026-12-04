@@ -46,75 +46,82 @@ export function carve(o, box, pick) {
   ng.setIndex(take); ng.boundingSphere = g.boundingSphere; ng.boundingBox = g.boundingBox;
   g.setIndex(keep);
   const m = new THREE.Mesh(ng, o.material); m.name = (o.name || 'part') + '_piece';
-  m.castShadow = o.castShadow; m.receiveShadow = o.receiveShadow; m.userData.gftIsl = isl;
+  m.castShadow = o.castShadow; m.receiveShadow = o.receiveShadow; m.visible = o.visible; m.userData.gftIsl = isl;   // a piece of something hidden stays hidden
   m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale);
   o.parent.add(m); m.updateMatrixWorld(true);
   return m;
 }
 
 // Wheel cover of the Model Y Standard ("Aperture", 18"), built from a description of its face rather than from parts:
-// a domed disc, highest at about 0.7 of its radius; seven flat spokes that are let INTO the dome (a few millimetres
-// lower, with a fine groove around each); every spoke has one edge on a radius and lies beside it, which gives the
-// turbine look; a seven-sided cap in a round well in the middle; a small opening for the valve at the end of one spoke.
-// The proportions were measured on a reference model of the car; the geometry itself is made here.
+// a flat star (a seven-sided cap in the middle, seven broad flat spokes) lying a little below seven fields. Each field is
+// two flat facets: it rises from the star to a crest at about 0.7 of the radius and falls from there to the rim. Every
+// spoke has one edge on a radius and lies beside it, which gives the turbine look; its outer end is a pocket with walls,
+// and one of them has the opening for the valve.
+// The proportions were measured on a reference model of the car and checked against photos; the geometry is made here.
 //
 // coverDepth(x, y): how far the face lies below its highest point, in millimetres on the real part (529 mm across);
-// x, y in units of the cover's radius, seen from outside (x to the right, y up). Returns [depth, groove 0…1, hole 0…1].
+// x, y in units of the cover's radius, seen from outside (x to the right, y up). Returns [depth, star 0…1, hole 0…1].
 const N7 = 7, STEP7 = Math.PI * 2 / N7, EDGE0 = 16.5 * Math.PI / 180;
 const lerpT = (t, x) => { let i = 1; while (i < t.length - 1 && x > t[i][0]) i++; const a = t[i - 1], b = t[i], k = Math.max(0, Math.min(1, (x - a[0]) / (b[0] - a[0]))); return a[1] + (b[1] - a[1]) * k; };
 const ramp = (a, b, x) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
-const FIELD = [[.34, 6.6], [.40, 5.4], [.70, 0], [.78, .8], [.85, 3.8], [.90, 6.9], [.95, 9.8], [1, 13], [1.05, 17]];   // the dome between the spokes
-const SPOKE = [[.30, 9.7], [.40, 8.6], [.60, 6.3], [.76, 7], [.80, 9.2], [.84, 12.4], [.90, 14.5]];                       // the floor of a spoke
+const FIELD = [[.3, 7], [.38, 5.6], [.70, 0], [.74, .3], [.93, 8.2], [1, 13], [1.05, 17]];              // a field along its own axis: up to the crest, down to the rim
+const SPOKE = [[.30, 9.7], [.40, 8.6], [.60, 6.6], [.76, 7.2], [.80, 9.2], [.84, 12.2], [.90, 14.5]];   // the floor of a spoke: flat, dipping where the rim falls away
 export function coverDepth(x, y) {
-  const rho = Math.hypot(x, y);
-  let d = lerpT(FIELD, rho), groove = 0, hole = 0;
-  // the seven spokes: bars beside the radius at EDGE0 + k * 51.4°, about 0.19 wide, from the well out to 0.885
+  const rho = Math.hypot(x, y), th = Math.atan2(y, x);
+  // the field of this sector, measured along its own axis (so each facet is flat and the crest is a straight line);
+  // towards the rim the roundness of the disc takes over
+  const sec = Math.floor((((th - EDGE0) / STEP7) % N7 + N7) % N7), psi = EDGE0 + (sec + .36) * STEP7;
+  const uf = (x * Math.cos(psi) + y * Math.sin(psi)) / .97, fc = uf + (rho - uf) * ramp(.86, .97, rho);
+  let d = lerpT(FIELD, fc), star = 0, hole = 0;
+  // the seven spokes: bars beside the radius at EDGE0 + k * 51.4°, about 0.19 wide, from the middle out to 0.885
   for (let k = 0; k < N7; k++) {
     const a = EDGE0 + k * STEP7, c = Math.cos(a), s = Math.sin(a), u = x * c + y * s, v = -x * s + y * c;   // u along the radius, v across (to the left of it)
     if (u < .1 || u > .95 || v > .06 || v < -.26) continue;
-    const w = .195 - .04 * Math.max(0, Math.min(1, (u - .4) / .45)), hw = w / 2, hl = (.885 - .2) / 2, rad = .045;
-    // distance to a rounded bar (negative inside)
+    const w = .195 - .035 * Math.max(0, Math.min(1, (u - .4) / .45)), hw = w / 2, hl = (.885 - .2) / 2, rad = .022;
+    // distance to the bar with slightly rounded corners (negative inside)
     const qx = Math.abs(u - (.2 + hl)) - (hl - rad), qy = Math.abs(v + hw) - (hw - rad);
     const sd = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rad;
-    if (sd > .02) continue;
-    const inside = 1 - ramp(-.004, .018, sd), trench = sd < 0 ? 1 - ramp(.006, .03, -sd) : 1 - ramp(0, .012, sd);   // the fine groove just inside the edge
-    const floor = lerpT(SPOKE, rho) + 2.3 * trench;
+    if (sd > .016) continue;
+    const inside = 1 - ramp(-.001, .014, sd), floor = lerpT(SPOKE, rho);   // the wall between a spoke and the field beside it is steep
     if (floor > d) d += (floor - d) * inside;
-    groove = Math.max(groove, inside * (.86 + .14 * trench));
+    star = Math.max(star, inside);
     if (k === 2) {   // the opening for the valve, near the end of this spoke
-      const hx = Math.abs(u - .795) - .03, hy = Math.abs(v + hw) - .022, hs = Math.hypot(Math.max(hx, 0), Math.max(hy, 0)) + Math.min(Math.max(hx, hy), 0) - .014;
+      const hx = Math.abs(u - .80) - .032, hy = Math.abs(v + hw) - .026, hs = Math.hypot(Math.max(hx, 0), Math.max(hy, 0)) + Math.min(Math.max(hx, hy), 0) - .012;
       const h = 1 - ramp(-.006, .006, hs); if (h > 0) { d += 9 * h; hole = Math.max(hole, h); }
     }
   }
-  // the well around the cap, and the seven-sided cap in it (a corner up)
-  const well = 1 - ramp(.335, .385, rho); if (well > 0) { d += (9.7 - d) * well; groove = Math.max(groove * (1 - well), .35 * well); }
+  // the middle of the star, and the seven-sided cap on it (a corner up)
+  const well = 1 - ramp(.325, .35, rho); if (well > 0) { d += (9.7 - d) * well; star = Math.max(star, well); }
   let hep = -1; for (let k = 0; k < N7; k++) { const a = Math.PI / 2 + STEP7 / 2 + k * STEP7; hep = Math.max(hep, x * Math.cos(a) + y * Math.sin(a)); }
-  const cap = 1 - ramp(.158, .19, hep); if (cap > 0) { d += (3 - d) * cap; groove *= 1 - cap; }
-  return [d, groove, hole];
+  const cap = 1 - ramp(.172, .192, hep); if (cap > 0) d += (5.2 - d) * cap;
+  return [d, star, hole];
 }
-// the face as two pictures for the material: the slopes (normal map) and where it is darker (grooves, the valve opening)
+// The face as two pictures for the material. The wheels do not turn in the card and the light on a car comes from above,
+// so light and shade of the relief are worked into the colour picture (the relief is shallow: scene lighting alone would
+// show next to nothing of it); the normal map adds the highlights that move with the camera.
 let coverTex = null;
 function coverMaps() {
   if (coverTex) return coverTex;
-  const S = 768, D = new Float32Array(S * S), cn = document.createElement('canvas'), cc = document.createElement('canvas'); cn.width = cn.height = cc.width = cc.height = S;
+  const S = 768, D = new Float32Array(S * S), T = new Float32Array(S * S), cn = document.createElement('canvas'), cc = document.createElement('canvas'); cn.width = cn.height = cc.width = cc.height = S;
   const gn = cn.getContext('2d'), gc = cc.getContext('2d'), In = gn.createImageData(S, S), Ic = gc.createImageData(S, S), pn = In.data, pc = Ic.data;
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const r = coverDepth((i + .5) / S * 2 - 1, 1 - (j + .5) / S * 2); D[j * S + i] = r[0]; T[j * S + i] = (1 - .1 * r[1]) * (1 - .93 * r[2]); }   // the star lies lower: a touch darker
+  const k = S / 2 / 264.5, LY = .64, LZ = .77;   // millimetres of depth per pixel → slope; light from above and from the front of the face
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
-    const x = (i + .5) / S * 2 - 1, y = 1 - (j + .5) / S * 2, r = coverDepth(x, y), o = (j * S + i) * 4;
-    D[j * S + i] = r[0]; const g = Math.round(255 * Math.max(0, 1 - .55 * r[1] - .95 * r[2]));   // what lies lower is darker (it gets less light): the spokes read as a dark star under the lighter fields, as on the car
+    const l = D[j * S + Math.max(0, i - 1)], rr = D[j * S + Math.min(S - 1, i + 1)], up = D[Math.max(0, j - 1) * S + i], dn = D[Math.min(S - 1, j + 1) * S + i], o = (j * S + i) * 4;
+    const gx = (rr - l) / 2 * k, gy = (up - dn) / 2 * k;   // depth grows inwards: the surface leans towards its deeper side
+    // colour: how much light the spot gets; slopes count four times, so the gentle facets differ visibly and the walls are light or dark
+    const sx = gx * 4, sy = gy * 4, sn = 1 / Math.hypot(sx, sy, 1), lit = Math.max(0, sy * sn * LY + sn * LZ);
+    const g = Math.round(255 * Math.max(.2, Math.min(1, (.8 + 1.2 * (lit - LZ)) * T[j * S + i])));
     pc[o] = pc[o + 1] = pc[o + 2] = g; pc[o + 3] = 255;
-  }
-  const k = S / 2 / 264.5 * 1.25;   // millimetres of depth per pixel → slope; a touch stronger than true, the relief is shallow
-  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
-    const l = D[j * S + Math.max(0, i - 1)], rr = D[j * S + Math.min(S - 1, i + 1)], up = D[Math.max(0, j - 1) * S + i], dn = D[Math.min(S - 1, j + 1) * S + i];
-    let nx = (rr - l) / 2 * k, ny = (up - dn) / 2 * k; const n = 1 / Math.hypot(nx, ny, 1), o = (j * S + i) * 4;   // depth grows inwards: the normal leans towards the deeper side
-    nx *= n; ny *= n; pn[o] = Math.round((nx * .5 + .5) * 255); pn[o + 1] = Math.round((ny * .5 + .5) * 255); pn[o + 2] = Math.round((n * .5 + .5) * 255); pn[o + 3] = 255;
+    const nx = gx * 1.5, ny = gy * 1.5, n = 1 / Math.hypot(nx, ny, 1);
+    pn[o] = Math.round((nx * n * .5 + .5) * 255); pn[o + 1] = Math.round((ny * n * .5 + .5) * 255); pn[o + 2] = Math.round((n * .5 + .5) * 255); pn[o + 3] = 255;
   }
   gn.putImageData(In, 0, 0); gc.putImageData(Ic, 0, 0);
-  const tn = new THREE.CanvasTexture(cn), tc = new THREE.CanvasTexture(cc); tc.colorSpace = THREE.SRGBColorSpace; tn.anisotropy = tc.anisotropy = 4;
+  const tn = new THREE.CanvasTexture(cn), tc = new THREE.CanvasTexture(cc); tc.colorSpace = THREE.SRGBColorSpace; tn.anisotropy = tc.anisotropy = 8;
   return (coverTex = { normal: tn, shade: tc });
 }
 let coverGeo = null;
-function coverGeometry() {   // the face as a shallow relief: enough for the outline against the tyre; the fine shape is in the normal map
+function coverGeometry() {   // the face as a shallow relief: enough for the outline against the tyre; the fine shape is in the two pictures
   if (coverGeo) return coverGeo;
   const NR = 40, NT = N7 * 20, pos = [], uv = [], nor = [], idx = [];
   for (let j = 0; j <= NR; j++) for (let i = 0; i < NT; i++) {
@@ -129,8 +136,8 @@ function coverGeometry() {   // the face as a shallow relief: enough for the out
 // radius of the tyre wall drawn around it (where the model's own rim is bigger than 18", the wall hides the difference).
 export function apertureCover(r, wall, tyre) {
   const grp = new THREE.Group(), maps = coverMaps();
-  // "Black" here is a very dark grey: pure black would be a hole in the picture, on a dark stage even more. Satin, like the plastic.
-  const satin = new THREE.MeshStandardMaterial({ color: 0x3c3d42, map: maps.shade, normalMap: maps.normal, normalScale: new THREE.Vector2(1, 1), roughness: .58, metalness: .05, envMapIntensity: .8, side: THREE.DoubleSide });
+  // Dark grey plastic, matt. Not black: black would be a hole in the picture, on a dark stage even more.
+  const satin = new THREE.MeshStandardMaterial({ color: 0xa2a4ab, map: maps.shade, normalMap: maps.normal, normalScale: new THREE.Vector2(.8, .8), roughness: .66, metalness: 0, envMapIntensity: .75, side: THREE.DoubleSide });
   const face = new THREE.Mesh(coverGeometry(), satin); face.scale.set(r, r, r); grp.add(face);
   const rubber = tyre || new THREE.MeshStandardMaterial({ color: 0x424242, roughness: .9, side: THREE.DoubleSide });
   if (wall > r) { const m = new THREE.Mesh(new THREE.LatheGeometry([[r * .99, -.004], [(r + wall) / 2, .002], [wall, -.012]].map(p => new THREE.Vector2(p[0], p[1])), 72), rubber); m.rotation.x = Math.PI / 2; grp.add(m); }   // tyre wall around the cover

@@ -495,6 +495,13 @@ export class CarScene {
     hide(this._pieces(mats, box, 'HeadLight', c => inBox(c, bar)));
     hide(this._pieces(mats, box, 'black_base', c => inBox(c, bar)));
     this._pieces(mats, box, 'GlassLamp', c => inBox(c, bar)).forEach(m => { m.material = this.paintMat; m.castShadow = true; });
+    // front corners: the Standard has its headlights at the top only. The lamp pods in the bumper corners go: what is in
+    // them is hidden and their lens becomes bumper skin.
+    const pod = [.88, .975, .355, .425, .07, .215];
+    for (const b of [pod, mirror(pod)]) {
+      for (const n of ['black_base', 'chrome', 'HeadLight']) hide(this._pieces(mats, box, n, c => inBox(c, b)));
+      this._pieces(mats, box, 'GlassLamp', c => inBox(c, b)).forEach(m => { m.material = this.paintMat; m.castShadow = true; });
+    }
     // rear: between the lamps the red line goes; the lens there becomes the black band of the Standard: a gloss black
     // strip with the lettering on top, a satin dark band under it (what is left of the lens below the band is tailgate paint)
     const lens = [-.01, .10, .57, .71, .10, .90], mid = z => z > .27 && z < .73, split = .655;
@@ -507,6 +514,7 @@ export class CarScene {
     const span = this._rearLetters(box, strips);   // [lowest, highest] point of the band in the middle of the car
     if (span) { const cut = (span[0] + (span[1] - span[0]) * .56 - box.min.y) / H; this._pieces(mats, box, 'GlassLamp', (c, x, y, z) => inBox(c, lens) && mid(z) && y >= split && y < cut).forEach(m => { m.material = band; }); }
     this._pieces(mats, box, 'GlassLamp', (c, x, y, z) => inBox(c, lens) && mid(z) && y < split).forEach(m => { m.material = this.paintMat; m.castShadow = true; });
+    this._rearLamps(box, mats);
     hide(this._pieces(mats, box, 'chrome', c => inBox(c, [.02, .07, .62, .66, .30, .70])));   // T E S L A
     hide(this._pieces(mats, box, 'chrome', c => inBox(c, [-.01, .05, .46, .51, .60, .80])));  // "Dual Motor": the Standard has one motor
     // wheels: spokes and inserts go; a cover and a taller tyre wall come
@@ -527,6 +535,65 @@ export class CarScene {
       cover.position.set(x, y, z); if (left) cover.rotation.y = Math.PI;
       this.scene.add(cover); (G.covers ||= []).push(cover);
     }));
+  }
+
+  // Tail lamps of the Standard: one red band of light per side that runs a short way along the top of the lamp and then
+  // down its outer edge. The model's own light signature (another shape) is hidden. The band is laid just in front of the
+  // lamp's lens: the lens is found by looking at it from behind along the two edges of each part of the band, and a smooth
+  // curve through what is seen there gives the band its place (single stray hits, a gap, are left out). It lights up with
+  // the tail lights.
+  _rearLamps(box, mats) {
+    const G = this.G, L = box.max.x - box.min.x, H = box.max.y - box.min.y, W = box.max.z - box.min.z, ray = new THREE.Raycaster();
+    if (!G.car || !(mats['GlassLamp'] || []).length) return;
+    G.car.updateMatrixWorld(true);
+    for (const n of ['RearLightBar', 'TailLight']) (mats[n] || []).forEach(m => { m.visible = false; });
+    const seen = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+    // how far back the outermost visible thing is at this height and place across the car (null: nothing there, or already round the corner)
+    const depth = (y, z) => {
+      ray.set(new THREE.Vector3(box.min.x - 1, y, z), new THREE.Vector3(1, 0, 0));
+      const h = ray.intersectObject(G.car, true).find(q => q.object.isMesh && seen(q.object)); return h && h.point.x < box.min.x + .09 * L ? h.point.x : null;
+    };
+    // x as a parabola over t through the hits (least squares); hits more than 12 mm off it are dropped and it is fitted again
+    const fit = (ts, xs, straight) => {   // straight: a straight line instead of a parabola
+      let P = ts.map((t, i) => [t - ts[0], xs[i]]).filter(q => q[1] != null), f = null;
+      for (let pass = 0; pass < 3 && P.length >= 4; pass++) {
+        let s1 = 0, s2 = 0, s3 = 0, s4 = 0, b0 = 0, b1 = 0, b2 = 0; const n = P.length;
+        for (const [u, x] of P) { const u2 = u * u; s1 += u; s2 += u2; s3 += u2 * u; s4 += u2 * u2; b0 += x; b1 += x * u; b2 += x * u2; }
+        const M = straight ? [[n, s1, 0, b0], [s1, s2, 0, b1], [0, 0, 1, 0]] : [[n, s1, s2, b0], [s1, s2, s3, b1], [s2, s3, s4, b2]];
+        for (let i = 0; i < 3; i++) { let p = i; for (let r = i + 1; r < 3; r++) if (Math.abs(M[r][i]) > Math.abs(M[p][i])) p = r; [M[i], M[p]] = [M[p], M[i]]; if (Math.abs(M[i][i]) < 1e-12) return f;
+          for (let r = 0; r < 3; r++) if (r !== i) { const k = M[r][i] / M[i][i]; for (let c = i; c < 4; c++) M[r][c] -= k * M[i][c]; } }
+        const c0 = M[0][3] / M[0][0], c1 = M[1][3] / M[1][1], c2 = M[2][3] / M[2][2], t0 = ts[0];
+        f = t => c0 + c1 * (t - t0) + c2 * (t - t0) * (t - t0);
+        const keep = P.filter(([u, x]) => Math.abs(x - (c0 + c1 * u + c2 * u * u)) < .012); if (keep.length === P.length) break; P = keep;
+      }
+      return f;
+    };
+    const red = new THREE.MeshStandardMaterial({ name: 'TailBand', color: 0xc8141b, roughness: .3, metalness: 0, emissive: new THREE.Color(0xff2020), emissiveIntensity: 0, side: THREE.DoubleSide });
+    (G.lightMats ||= {}).TailLight = (G.lightMats.TailLight || []).concat(red);
+    G.tailBands = [];
+    const N = 12, OUT = .006, Y = f => box.min.y + f * H;
+    const med = a => { const s = a.filter(v => v != null && isFinite(v)).sort((p, q) => p - q); return s.length ? s[s.length >> 1] : 0; };
+    for (const side of [0, 1]) {
+      const Z = f => box.min.z + (side ? 1 - f : f) * W, pos = [], idx = [];
+      const strip = (A, B) => { const base = pos.length / 3; for (let i = 0; i < A.length; i++) pos.push(...A[i], ...B[i]); for (let i = 0; i + 1 < A.length; i++) { const a = base + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } };
+      // the band is about 4.5 cm wide: zo = its middle at the outer edge of the lamp, hw = half its width across the car,
+      // top = its middle along the top of the lamp, hh = half its height there (all as fractions of the car)
+      const zo = .141, hw = .0105, top = .65, hh = .0115, y0 = .598, z1 = .214;
+      const ys = Array.from({ length: N + 1 }, (_, i) => Y(y0 + (top + hh - y0) * i / N)), zs = Array.from({ length: N + 1 }, (_, i) => Z(zo + (z1 - zo) * i / N));
+      // Each part is a band of even width around its middle line: the middle line follows the lens (the fitted curve), the
+      // two edges are that line moved sideways along the lens, by one slope for the whole part (the lamp is swept back
+      // towards the corner of the car: with a slope of its own for every point the band would twist).
+      const zc = Z(zo), dz = hw * W, yc = Y(top), dy = hh * H;
+      const down = fit(ys, ys.map(y => depth(y, zc))), sz = med(ys.map(y => { const a = depth(y, zc - dz), b = depth(y, zc + dz); return a != null && b != null ? (b - a) / (2 * dz) : null; }));
+      if (down) strip(ys.map(y => [down(y) - sz * dz - OUT, y, zc - dz]), ys.map(y => [down(y) + sz * dz - OUT, y, zc + dz]));                // down the outer edge
+      const along = fit(zs, zs.map(z => depth(yc, z)), true), sy = med(zs.map(z => { const a = depth(yc - dy, z), b = depth(yc + dy, z); return a != null && b != null ? (b - a) / (2 * dy) : null; }));
+      const ty = Math.max(-.3, Math.min(.3, sy));   // near its top the lens rolls inwards: the band stays nearly upright there
+      // (a little further out than the rest: the lens bulges between the points that were looked at)
+      if (along) strip(zs.map(z => [along(z) - ty * dy - OUT - .012, yc - dy, z]), zs.map(z => [along(z) + ty * dy - OUT - .012, yc + dy, z]));           // along the top
+      if (!idx.length) continue;
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+      const m = new THREE.Mesh(g, red); m.castShadow = false; m.renderOrder = 2; this.scene.add(m); G.tailBands.push(m);
+    }
   }
 
   // The Standard carries its lettering in the black strip of the tailgate, small and dark on dark (the model's own
