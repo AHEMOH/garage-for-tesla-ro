@@ -32,7 +32,7 @@ export const SLOTS = {
   speed:         { d: 'sensor', kind: 'info', tk: ['drive_state_speed'], re: /(_speed|velocidade)$/, tm: ['speed'] },
   location:      { d: 'device_tracker', kind: 'info', tk: ['location'], re: /(location|localizacao)$/, not: /(route|rota|origin|destination)/, tm: ['location'] },
   online:        { d: 'binary_sensor', kind: 'info', tk: ['state'], re: /(_online|_status|_estado)$/ },
-  update:        { d: 'update', kind: 'info', tk: ['update'], re: /(software_update|_update|atualizacao)$/, tm: ['update'] },
+  update:        { d: 'update', kind: 'info', tk: ['update', 'vehicle_state_software_update_status'], re: /(software_update|_update|atualizacao)$/, tm: ['update'] },
   door_df:       { d: 'binary_sensor', kind: 'info', tk: ['vehicle_state_df'], tm: ['driver_front_door_open'] },
   door_dr:       { d: 'binary_sensor', kind: 'info', tk: ['vehicle_state_dr'], tm: ['driver_rear_door_open'] },
   door_pf:       { d: 'binary_sensor', kind: 'info', tk: ['vehicle_state_pf'], tm: ['passenger_front_door_open'] },
@@ -176,7 +176,9 @@ export function detectEntities(hass, deviceId) {
   for (const [key, s] of Object.entries(SLOTS)) {
     if (!s.tk && !s.re) continue;
     const dom = ents.filter(e => e.entity_id.split('.')[0] === s.d);
-    let hit = s.tk && dom.find(e => s.tk.includes(e.translation_key));
+    // the order of tk is the priority (e.g. usable battery level before battery level), not the order of the registry
+    let hit = null;
+    if (s.tk) for (const k of s.tk) { hit = dom.find(e => e.translation_key === k); if (hit) break; }
     if (!hit && s.re) {
       hit = dom.find(e => {
         const oid = e.entity_id.split('.')[1];
