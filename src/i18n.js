@@ -33,6 +33,7 @@ const STR = {
     i_precond: 'Preconditioning', i_batt_heater: 'Battery heater',
     i_location: 'Location', i_status: 'Status', i_asof: 'As of', i_online: 'Online', i_odo: 'Odometer', i_software: 'Software', i_update: 'Update', i_available: 'Available',
     ed_info: 'Info panel sections', ed_info_position: 'Info panel position', ip_auto: 'Automatic', ip_side: 'Beside the car', ip_bottom: 'Below the car',
+    model_changed: 'modified', ed_plate: 'Licence plate (optional)', ed_plate_country: 'Country letter in the blue EU band (optional, e.g. D)',
   },
   pt: {
     sc_climate: 'Clima', sc_windows: 'Janelas', sec_security: 'Segurança', sec_climate: 'Clima', sec_charging: 'Carregamento', sec_access: 'Portas e janelas', sec_actions: 'Ações rápidas',
@@ -92,6 +93,7 @@ const STR = {
     i_precond: 'Vorkonditionierung', i_batt_heater: 'Batterieheizung',
     i_location: 'Standort', i_status: 'Status', i_asof: 'Stand', i_online: 'Online', i_odo: 'Kilometer', i_software: 'Software', i_update: 'Update', i_available: 'Verfügbar',
     ed_info: 'Abschnitte im Info-Panel', ed_info_position: 'Position des Info-Panels', ip_auto: 'Automatisch', ip_side: 'Neben dem Auto', ip_bottom: 'Unter dem Auto',
+    model_changed: 'verändert', ed_plate: 'Kennzeichen (optional)', ed_plate_country: 'Länderbuchstabe im blauen EU-Feld (optional, z. B. D)',
   },
 };
 

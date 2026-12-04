@@ -99,6 +99,30 @@ export const HIDDEN_BY_DEFAULT = ['boombox', 'keyless', 'steering_level'];
 
 export const ACTION_KEYS = Object.keys(SLOTS).filter(k => SLOTS[k].kind === 'action');
 
+// Model Y (2025+): which pieces of the 3D model belong to each door and lid, and where the hinge is, so "open" can be shown
+// open (scene.js, _openParts). A piece is named by its material and the box that contains it: [x0, x1, y0, y1, z0, z1] in
+// fractions of the car (x 0 = rear … 1 = front, y 0 = ground … 1 = roof, z 0 = left … 1 = right). The boxes are the left side;
+// the right side is the mirror image. A third entry cuts by the centre of each triangle, e.g. { x: [from, to] }.
+// hinge: [x, z] for a door (upright), [x, y] for a lid (across the car).
+const MY25_PARTS = {
+  door_f: { hinge: [.705, .055], angle: 58, pick: [
+    ['Paint', [.42, .73, .15, .70, .04, .14]], ['Glass', [.42, .67, .63, .97, .11, .21]], ['black_base', [.42, .67, .61, .97, .11, .22]],   // skin, window, window seal
+    ['black_reflection', [.45, .53, .57, .63, .05, .10]], ['black_reflection', [.42, .72, .62, .72, -.02, .16]],                        // handle, mirror foot
+    ['mirror', [.60, .66, .64, .76, -.02, .10]], ['Paint', [.60, .69, .65, .77, -.02, .11]], ['black_base', [.60, .66, .64, .77, -.02, .11]]] },   // mirror glass, cap, housing
+  door_r: { hinge: [.455, .055], angle: 58, pick: [
+    ['Paint', [.21, .48, .17, .75, .03, .17]], ['Glass', [.14, .45, .67, .97, .11, .23], { x: [.255, 1] }], ['black_base', [.23, .44, .67, .97, .11, .23]],   // the quarter window (behind x .255) stays on the body
+    ['black_reflection', [.24, .32, .60, .67, .06, .11]], ['black_reflection', [.22, .46, .66, .76, .09, .19]]] },
+  hood: { hinge: [.735, .685], angle: 40, dir: 1, pick: [['Paint', [.71, 1, .45, .71, .15, .85]]] },
+  gate: { hinge: [.215, .945], angle: 62, dir: -1, pick: [
+    ['Paint', [-.01, .06, .37, .64, .19, .81]], ['Paint', [-.01, .12, .66, .80, .13, .87]], ['Paint', [.05, .25, .74, .93, .18, .28]],   // lower panel, upper panel, window frames
+    ['Glass', [.02, .24, .75, .95, .22, .78]], ['black_base', [.03, .25, .75, .94, .22, .78]], ['black_base', [.01, .10, .60, .69, .13, .87]],
+    // tail lamp band: only the part on the tailgate; the outer ends stay on the body
+    ['black_base', [-.01, .10, .57, .71, .10, .90], { z: [.21, .79] }], ['GlassLamp', [-.01, .10, .57, .71, .10, .90], { z: [.21, .79] }], ['TailLight', [.03, .09, .61, .69, .11, .89], { z: [.21, .79] }],
+    ['chrome', [.02, .07, .62, .66, .30, .70]], ['chrome', [-.01, .05, .46, .51, .60, .80]]] },   // lettering, badge
+};
+const MY25_SCENE = { trimName: null, regions: { door: [.22, .45, .72], frunkX: .72, trunkX: .17, doorMin: 150, hoodY: .5 }, steer: { mat: 'black_base' }, seatSplit: .41, wcPortMat: 'GlassLamp', parts: MY25_PARTS };
+const MY25_CREDIT = { title: '2025 Tesla Model Y', author: 'BloxBloger', url: 'https://sketchfab.com/3d-models/2025-tesla-model-y-619601e7800d418da5922c4fa7833f74', license: 'CC BY-NC 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-nc/4.0/', nc: true, changed: true };   // changed: the card cuts and repaints pieces of it (the licence asks to say so)
+
 // Modelos 3D disponíveis. Para juntar um novo: pôr o .glb em dist/ e acrescentar aqui.
 // paint = nome do material da pintura no .glb; length = comprimento real em metros
 export const MODELS = {
@@ -120,8 +144,16 @@ export const MODELS = {
     colors: ['pearl_white', 'stealth_grey', 'quicksilver', 'diamond_black', 'solid_black', 'ultra_red', 'glacier_blue', 'deep_blue', 'marine_blue', 'frost_blue', 'coastal_blue'],
     // no Model Y a carroçaria vem em muitas peças pequenas (portas ~250 vértices); o capô escolhe-se acima de meia altura (o para-choques é maior)
     // wcPortMat: a parte lateral do farolim é a lente "GlassLamp" (o TailLight é só uma faixa); sem isto a pega ia para a esquina (Diogo, 27/11/2026)
-    scene: { trimName: null, regions: { door: [.22, .45, .72], frunkX: .72, trunkX: .17, doorMin: 150, hoodY: .5 }, steer: { mat: 'black_base' }, seatSplit: .41, wcPortMat: 'GlassLamp' },   // assento de trás chega a .38: com o corte normal (.37) aquecia com os da frente
-    credit: { title: '2025 Tesla Model Y', author: 'BloxBloger', url: 'https://sketchfab.com/3d-models/2025-tesla-model-y-619601e7800d418da5922c4fa7833f74', license: 'CC BY-NC 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-nc/4.0/', nc: true },
+    scene: MY25_SCENE,   // assento de trás chega a .38: com o corte normal (.37) aquecia com os da frente
+    credit: MY25_CREDIT,
+  },
+  // Model Y Standard (2026): the same 3D model, changed when it loads (scene.js, _trimStandard): no light bar at the front,
+  // plain tailgate, 18" wheels with the black "Aperture" covers.
+  modely_standard: {
+    name: 'Model Y Standard (2026)', file: 'garage-for-tesla-modely-juniper.glb', paint: 'Paint', length: 4.797,
+    colors: ['pearl_white', 'stealth_grey', 'diamond_black'],
+    scene: { ...MY25_SCENE, trim: 'standard' },
+    credit: MY25_CREDIT,
   },
   modely_classic: {
     name: 'Model Y (2020–2024)', file: 'garage-for-tesla-modely-classic.glb', paint: 'Paint', length: 4.751,

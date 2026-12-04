@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { INTER_LIGHT } from './floorfont.js';
+import { islandsOf, inBox, mirror, carve, apertureCover, plateCanvas } from './parts.js';
 
 const REFL_SHADER = {
   uniforms: {
@@ -163,6 +164,12 @@ export class CarScene {
     this._heatParts(box, mats);
     this._seatRims(mats);
     this._regions(box, mats);
+    // pieces of the model: another trim level, licence plates, doors and lids that really open (only where the model says how)
+    try {
+      if (this.opts.trim === 'standard') this._trimStandard(box, mats);
+      this._plates(box, mats);
+      if (this.opts.parts) this._openParts(box, mats);
+    } catch (e) { console.error('Garage for Tesla: model pieces', e); }
     scene.add(car);
     const L = box.max.x - box.min.x, W = box.max.z - box.min.z, H = box.max.y - box.min.y;
     G.blob.scale.set(L * 1.25, W * 1.6, 1);
@@ -470,6 +477,151 @@ export class CarScene {
     tag(mats['Tyre'], wheelRegion);
     Object.keys(mats).filter(n => /rim/i.test(n)).forEach(n => tag(mats[n], wheelRegion));
   }
+  // ---------- pieces of the model (see parts.js) ----------
+  // takes the picked triangles out of every mesh of a material; the new meshes stay listed under that material
+  _pieces(mats, box, name, pick) {
+    const out = [];
+    (mats[name] || []).slice().forEach(o => { const m = carve(o, box, pick); if (!m) return; if (m !== o) mats[name].push(m); out.push(m); });
+    return out;
+  }
+
+  // Model Y Standard (2026) on the Model Y (2025+) model: no light bar across the front, a plain tailgate with a narrow
+  // black strip between the tail lamps and no lettering, 18" steel wheels with the black "Aperture" covers.
+  _trimStandard(box, mats) {
+    const G = this.G, L = box.max.x - box.min.x, H = box.max.y - box.min.y, W = box.max.z - box.min.z;
+    const hide = list => list.forEach(m => { m.visible = false; });
+    // front: the bar between the headlights (light, housing) goes; its lens becomes bumper skin
+    const bar = [.95, 1.01, .42, .50, .24, .76];
+    hide(this._pieces(mats, box, 'HeadLight', c => inBox(c, bar)));
+    hide(this._pieces(mats, box, 'black_base', c => inBox(c, bar)));
+    this._pieces(mats, box, 'GlassLamp', c => inBox(c, bar)).forEach(m => { m.material = this.paintMat; m.castShadow = true; });
+    // rear: between the lamps the red line goes; the lens there becomes a narrow gloss black strip on top and tailgate paint below
+    const lens = [-.01, .10, .57, .71, .10, .90], mid = z => z > .27 && z < .73, split = .655;
+    hide(this._pieces(mats, box, 'TailLight', (c, x, y, z) => mid(z)));
+    const strip = new THREE.MeshPhysicalMaterial({ name: 'RearStrip', color: 0x08080a, roughness: .2, metalness: .1, clearcoat: 1, clearcoatRoughness: .1 });
+    this._pieces(mats, box, 'GlassLamp', (c, x, y, z) => inBox(c, lens) && mid(z) && y >= split).forEach(m => { m.material = strip; });
+    this._pieces(mats, box, 'GlassLamp', (c, x, y, z) => inBox(c, lens) && mid(z) && y < split).forEach(m => { m.material = this.paintMat; m.castShadow = true; });
+    hide(this._pieces(mats, box, 'chrome', c => inBox(c, [.02, .07, .62, .66, .30, .70])));   // T E S L A
+    hide(this._pieces(mats, box, 'chrome', c => inBox(c, [-.01, .05, .46, .51, .60, .80])));  // "Dual Motor": the Standard has one motor
+    // wheels: spokes and inserts go; a cover and a taller tyre wall come
+    hide(mats['black222'] || []);
+    hide(this._pieces(mats, box, 'Rim', c => c.n < 300 && c.hi[1] < .5));   // the five spokes of each wheel; the barrel stays behind the cover
+    const wall = new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: .85 }), done = new Set();
+    (mats['Rim'] || []).forEach(o => islandsOf(o, box).list.forEach(c => {
+      if (done.has(c) || c.n < 300 || c.hi[1] > .5 || (c.lo[2] > .25 && c.hi[2] < .75)) return;   // one barrel per wheel
+      done.add(c);
+      const left = c.hi[2] < .5, rad = (c.hi[1] - c.lo[1]) * H / 2;
+      const x = box.min.x + (c.lo[0] + c.hi[0]) / 2 * L, y = box.min.y + (c.lo[1] + c.hi[1]) / 2 * H;
+      const z = box.min.z + (left ? c.lo[2] : c.hi[2]) * W + (left ? -.004 : .004);   // just in front of the rim's edge, so no silver shows
+      // the 18" cover is smaller than this model's rim: the ring around it reads as the taller tyre wall
+      const cover = apertureCover(rad * .82), ring = new THREE.Mesh(new THREE.RingGeometry(rad * .8, rad * 1.04, 64), wall);
+      ring.position.z = -.002; cover.add(ring);
+      cover.position.set(x, y, z); if (left) cover.rotation.y = Math.PI;
+      this.scene.add(cover); (G.covers ||= []).push(cover);
+    }));
+  }
+
+  // Licence plates: the model has a blank plate at the front and at the rear; a picture of the plate is laid over each.
+  _plates(box, mats) {
+    const G = this.G, L = box.max.x - box.min.x, H = box.max.y - box.min.y, W = box.max.z - box.min.z;
+    G.plates = [];
+    (mats['04_-_Default'] || []).forEach(o => {
+      const isl = islandsOf(o, box), F = isl.F;
+      isl.list.forEach(c => {
+        const front = c.lo[0] > .9, rear = c.hi[0] < .1;
+        if ((!front && !rear) || c.hi[2] - c.lo[2] < .15 || c.hi[1] - c.lo[1] > .15) return;
+        // the blank plate leans a little and follows the bumper: lean the picture the same way (x as a straight line over y,
+        // least squares over the plate's own vertices), and put it in front of the plate's foremost point
+        let n = 0, sy = 0, sx = 0, syy = 0, sxy = 0;
+        for (let i = 0; i < F.length / 3; i++) { if (isl.of(i) !== c) continue; const x = F[i * 3], y = F[i * 3 + 1]; n++; sx += x; sy += y; syy += y * y; sxy += x * y; }
+        const den = n * syy - sy * sy, b = Math.abs(den) > 1e-9 ? (n * sxy - sx * sy) / den : 0, a = (sx - b * sy) / n;
+        let far = 0; for (let i = 0; i < F.length / 3; i++) { if (isl.of(i) !== c) continue; const d = (F[i * 3] - (a + b * F[i * 3 + 1])) * (front ? 1 : -1); if (d > far) far = d; }
+        const out = (front ? 1 : -1) * (far * L + .012), X = y => box.min.x + (a + b * y) * L + out, Y = y => box.min.y + y * H, Z = z => box.min.z + z * W;
+        const y0 = c.lo[1], y1 = c.hi[1], zl = front ? c.hi[2] : c.lo[2], zr = front ? c.lo[2] : c.hi[2];   // left and right as seen from outside
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute([X(y0), Y(y0), Z(zl), X(y0), Y(y0), Z(zr), X(y1), Y(y1), Z(zr), X(y1), Y(y1), Z(zl)], 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+        geo.setIndex(front ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]); geo.computeVertexNormals();
+        const m = new THREE.Mesh(geo, this._plateMat ||= new THREE.MeshStandardMaterial({ roughness: .5, metalness: 0, side: THREE.DoubleSide }));
+        m.visible = false; m.castShadow = false; this.scene.add(m); G.plates.push(m);
+      });
+    });
+    this._plateDraw();
+  }
+  // text: e.g. "M AB 1234E"; country: letter(s) in the blue EU band (e.g. "D"), empty = no band
+  setPlate(text, country) {
+    const k = (text || '') + '|' + (country || ''); if (k === this._plateKey) return;
+    this._plateKey = k; this._plateText = text || ''; this._plateCountry = country || ''; this._plateDraw();
+  }
+  _plateDraw() {
+    const G = this.G; if (!G.plates || !this._plateMat) return;
+    const on = !!(this._plateText && String(this._plateText).trim());
+    if (on) {
+      const tex = new THREE.CanvasTexture(plateCanvas(this._plateText, this._plateCountry)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+      if (this._plateMat.map) this._plateMat.map.dispose();
+      this._plateMat.map = tex; this._plateMat.needsUpdate = true;
+    }
+    G.plates.forEach(m => { m.visible = on; }); G.reflNeed = 3;
+  }
+
+  // Doors, hood and tailgate as pieces on a hinge (opts.parts, per model in slots.js), so "open" is shown open.
+  // def: { hinge: [x, z] (door, upright hinge) or [x, y] (lid, hinge across the car), angle in degrees, pick: [[material, box, cut?]] }
+  // The boxes describe the left side; the right door uses the mirror image. cut = { x|y|z: [from, to] } tests each triangle's centre.
+  _openParts(box, mats) {
+    const G = this.G, P = this.opts.parts, L = box.max.x - box.min.x, H = box.max.y - box.min.y, W = box.max.z - box.min.z;
+    const paint = this.opts.paintName || 'Paint';
+    // the inside of a panel (door, hood): dark, so an open door is not see-through from behind
+    const inner = new THREE.MeshStandardMaterial({ name: 'PanelInside', color: 0x1a1b1d, roughness: .85, side: THREE.BackSide });
+    const within = (cut, x, y, z) => !cut || ((!cut.x || (x > cut.x[0] && x < cut.x[1])) && (!cut.y || (y > cut.y[0] && y < cut.y[1])) && (!cut.z || (z > cut.z[0] && z < cut.z[1])));
+    G.parts = [];
+    const make = (key, def, side, region) => {   // side: -1 left door, 1 right door, 0 lid across the car
+      if (!def) return;
+      const pivot = new THREE.Group(); pivot.name = 'hinge_' + key;
+      if (side) pivot.position.set(box.min.x + def.hinge[0] * L, 0, box.min.z + (side > 0 ? 1 - def.hinge[1] : def.hinge[1]) * W);
+      else pivot.position.set(box.min.x + def.hinge[0] * L, box.min.y + def.hinge[1] * H, (box.min.z + box.max.z) / 2);
+      this.scene.add(pivot); pivot.updateMatrixWorld(true);
+      let n = 0;
+      for (const [mat, b0, cut] of def.pick) {
+        const b = side > 0 ? mirror(b0) : b0;
+        this._pieces(mats, box, mat, (c, x, y, z) => (inBox(c, b) || (!side && inBox(c, mirror(b)))) && within(cut, x, y, side > 0 ? 1 - z : z)).forEach(m => {
+          pivot.attach(m); n++;
+          if (mat !== paint || m.material !== this.paintMat) return;
+          const back = new THREE.Mesh(m.geometry, inner); back.castShadow = false; back.receiveShadow = true; m.add(back);
+          // the orange "open" pulse follows the piece: mark its vertices with the region (the tailgate has none of its own)
+          const rg = m.geometry.attributes.aRegion, ix = m.geometry.index;
+          if (region && rg && ix) { for (let i = 0; i < ix.count; i++) rg.array[ix.getX(i)] = region; rg.needsUpdate = true; }
+        });
+      }
+      if (!n) { this.scene.remove(pivot); return; }
+      G.parts.push({ key, pivot, axis: side ? 'y' : 'z', max: THREE.MathUtils.degToRad(def.angle) * (side || def.dir || 1), cur: 0 });
+    };
+    make('frunk', P.hood, 0, 1); make('trunk', P.gate, 0, 2);
+    make('df', P.door_f, -1, 3); make('dr', P.door_r, -1, 4); make('pf', P.door_f, 1, 5); make('pr', P.door_r, 1, 6);
+    G.gatePart = G.parts.some(p => p.key === 'trunk');
+    // with a real tailgate piece the painted-on outline of the trunk (aTrunk + gftTrunk in the shader) is not needed any more
+    if (G.gatePart) (mats[paint] || []).forEach(o => { const a = o.geometry.attributes.aTrunk; if (a) { a.array.fill(0); a.needsUpdate = true; } });
+  }
+  // every frame: swing the pieces towards open or closed (ease in and out, about 0.8 s)
+  _partsFrame(now) {
+    const G = this.G, op = this.state.open || {}; if (!G.parts || !G.parts.length) return false;
+    const dt = Math.min(.1, (now - (this._partsAt || now)) / 1000); this._partsAt = now;
+    let moving = false, k = 0;
+    for (const p of G.parts) {
+      const want = op[p.key] ? 1 : 0;
+      if (p.cur !== want) {
+        p.cur += Math.sign(want - p.cur) * Math.min(Math.abs(want - p.cur), dt / .8);
+        p.pivot.rotation[p.axis] = p.max * p.cur * p.cur * (3 - 2 * p.cur); moving = true;
+      }
+      k = Math.max(k, p.cur * (p.key === 'frunk' ? .45 : 1));   // the hood needs less room than a door or the tailgate
+    }
+    if (moving) {
+      this.renderer.shadowMap.needsUpdate = true; G.reflNeed = 3;
+      this._openK = k * k * (3 - 2 * k);
+      if (!G.userAt && !G.homing && !G.intro) this.goHome(true);   // the camera backs off with the opening door (not while the user turns the car)
+    }
+    return moving;
+  }
+
   _patchRegion(m) {
     if (!m || m.userData.regionPatched) return; m.userData.regionPatched = true;
     const on = this._regionOn, pulse = this._regionPulse, box = this.G.box;
@@ -851,9 +1003,11 @@ export class CarScene {
     const rw = Math.max(256, Math.round(this.canvas.clientWidth * pr * q)), rh = Math.max(256, Math.round(this.canvas.clientHeight * pr * q));
     G.refl.getRenderTarget().setSize(rw, rh); G.refl.material.uniforms.uTexel.value.set(1 / rw, 1 / rh); G.reflNeed = 3;
   }
+  // home distance of the camera; a little further away while doors or lids are open, so they stay in the picture
+  _homeDist() { return this.HOME.dist * (1 + .16 * (this._openK || 0)); }
   goHome(instant) {
     const H = this.HOME;
-    if (instant) { this.camera.position.copy(H.target).addScaledVector(H.dir, H.dist); this.controls.target.copy(H.target); this.controls.update(); }
+    if (instant) { this.camera.position.copy(H.target).addScaledVector(H.dir, this._homeDist()); this.controls.target.copy(H.target); this.controls.update(); }
     else this.G.homing = true;
   }
   start() { if (this.renderer && !this.running) { this.running = true; this.renderer.setAnimationLoop(now => this._frame(now)); } }
@@ -878,15 +1032,18 @@ export class CarScene {
     }
     this._lastDraw = now;
     if (G.intro) {
+      // The first frames after the model arrives compile the shaders and can take seconds (slow tablets). The fly-in
+      // starts counting after them; otherwise it would be "over" before it was shown and leave the camera at its start.
+      if ((G.introFrames = (G.introFrames || 0) + 1) <= 2) G.intro = now;
       const p = Math.min(1, (now - G.intro) / 1600), e = 1 - Math.pow(1 - p, 3);
       if (p < 1 && !G.userAt && !this.reduced) {
         const dir = H.dir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), (1 - e) * 0.55);
-        cam.position.copy(H.target).addScaledVector(dir, H.dist * (1 + (1 - e) * 0.35));
-      } else if (p >= 1) G.intro = 0;
+        cam.position.copy(H.target).addScaledVector(dir, this._homeDist() * (1 + (1 - e) * 0.35));
+      } else if (p >= 1) { G.intro = 0; if (!G.userAt) this.goHome(true); }   // always end exactly at home
     }
     if (G.userAt && !G.dragging && now - G.userAt > 8000) G.homing = true;
     if (G.homing) {
-      const want = H.target.clone().addScaledVector(H.dir, H.dist);
+      const want = H.target.clone().addScaledVector(H.dir, this._homeDist());
       cam.position.lerp(want, 0.06); c.target.lerp(H.target, 0.08);
       if (cam.position.distanceTo(want) < 0.01) { G.homing = false; G.userAt = 0; }
     }
@@ -939,16 +1096,17 @@ export class CarScene {
     const d = (want - G.cabin.intensity) * .05; G.cabin.intensity += d;
     // peças abertas e rodas com pressão baixa: a piscar a laranja
     const on = this._regionOn, op = S.open || {}, tw = S.tpmsWarn || {};
-    const flags = [0, op.frunk, 0 /* bagageira: só o ponto */, op.df, op.dr, op.pf, op.pr, tw.fl, tw.fr, tw.rl, tw.rr];
+    const flags = [0, op.frunk, G.gatePart ? op.trunk : 0 /* bagageira: só o ponto (with a tailgate piece: the piece itself) */, op.df, op.dr, op.pf, op.pr, tw.fl, tw.fr, tw.rl, tw.rr];
     let warnOn = false; for (let i = 0; i < flags.length; i++) { on.value[i] = flags[i] ? 1 : 0; warnOn ||= !!flags[i]; }
     this._regionPulse.value = warnOn ? (.5 - .5 * Math.cos(t * Math.PI * 2 / 1.2)) * (S.dark ? .8 : .9) : 0;
     G.animating = head > 0 || tail > 0 || port > 0 || Math.abs(d) > .002 || want > 0 || !!fx.honk || warnOn || heatOn || !!S.sentry;
+    if (this._partsFrame(now)) G.animating = true;
     if (G.portDot) {
       const po = !!(S.open && S.open.port);
       G.portDot.material.opacity = po ? .35 + .65 * (.5 - .5 * Math.cos(t * Math.PI * 2 / 1.2)) : 0;
       // desenhado por cima do farolim, mas só quando esse lado do carro está virado para a câmara
       this.camera.getWorldDirection(this._camDir); G.portDot.visible = G.anchors.port.n.clone().normalize().dot(this._camDir) < .15;
-      const to = !!(S.open && S.open.trunk);
+      const to = !!(S.open && S.open.trunk) && !G.gatePart;   // a tailgate that really opens needs no dot
       G.trunkDot.material.opacity = to ? G.portDot.material.opacity || (.35 + .65 * (.5 - .5 * Math.cos(t * Math.PI * 2 / 1.2))) : 0;
       G.trunkDot.visible = G.anchors.trunk.n.clone().normalize().dot(this._camDir) < .15;
       if (to) G.animating = true;

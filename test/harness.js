@@ -368,7 +368,8 @@ const tmCfg = () => INTEG === 'fleet_tm' ? { teslamate_device_id: TM } : {};
 card.setConfig({ car_model: MODEL, color: q.get('color') || 'pearl_white', interior: q.get('int') || 'white', theme: q.get('theme') || 'auto', ...extra, ...(q.get('wc') ? { charger: q.get('wc') } : {}), ...tmCfg(), ...(q.get('fb') === '0' ? { feedback: false } : {}), ...(q.get('nocar') ? { device_id: 'none' } : {}), ...(q.get('h') ? { height: q.get('h') } : {}),
   // ?ro=1 read-only · ?info=security,charging (or none) · ?ip=side|bottom · ?cfglang=de (the card's own language option) · ?nomenu=1 no controls at all
   ...(q.get('ro') ? { readonly: true } : {}), ...(q.get('info') ? { info: q.get('info') === 'none' ? false : q.get('info').split(',') } : {}), ...(q.get('ip') ? { info_position: q.get('ip') } : {}),
-  ...(q.get('cfglang') ? { language: q.get('cfglang') } : {}), ...(q.get('nomenu') ? { menu: [], shortcuts: [] } : {}), ...(q.get('fps') ? { fps: +q.get('fps') } : {}) });
+  ...(q.get('cfglang') ? { language: q.get('cfglang') } : {}), ...(q.get('nomenu') ? { menu: [], shortcuts: [] } : {}), ...(q.get('fps') ? { fps: +q.get('fps') } : {}),
+  ...(q.get('plate') ? { plate: q.get('plate'), plate_country: q.get('platec') || '' } : {}) });   // ?plate=GF%20T%202026E&platec=D
 push();
 document.getElementById('app').appendChild(card);
 window.__card = card;

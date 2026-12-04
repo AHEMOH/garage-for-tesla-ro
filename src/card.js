@@ -275,6 +275,7 @@ class GarageForTeslaCard extends HTMLElement {
   _syncScene() {
     if (!this._scene || this._scene.failed || !this._map) return;
     this._scene.maxFps = +this._config.fps > 0 ? Math.max(5, +this._config.fps) : 0;   // fps: optional frame limit (unlimited by default)
+    this._scene.setPlate(this._config.plate, this._config.plate_country);            // plate: text of the licence plate; plate_country: letter in the EU band
     const { charging, plugged } = this._chargeInfo();
     const ro = (k, r) => this._ent(k) ? this._ok(k) : this._ok(r);   // TeslaMate: sem o comando, o sensor só de leitura
     const cl = ro('climate', 'ro_climate');
@@ -564,7 +565,7 @@ class GarageForTeslaCard extends HTMLElement {
   }
   _creditHtml(sep) {
     const mc = modelInfo(this._config.car_model).credit;
-    return `Garage for Tesla ${VERSION} · ${esc(this._t('not_affiliated'))}${sep}${esc(this._t('model_credit'))}: <a href="${esc(mc.url)}" target="_blank" rel="noopener">“${esc(mc.title)}”</a> · ${esc(mc.author)} · <a href="${esc(mc.licenseUrl)}" target="_blank" rel="noopener">${esc(mc.license)}</a>`;
+    return `Garage for Tesla ${VERSION} · ${esc(this._t('not_affiliated'))}${sep}${esc(this._t('model_credit'))}: <a href="${esc(mc.url)}" target="_blank" rel="noopener">“${esc(mc.title)}”</a> · ${esc(mc.author)} · <a href="${esc(mc.licenseUrl)}" target="_blank" rel="noopener">${esc(mc.license)}</a>${mc.changed ? ' · ' + esc(this._t('model_changed')) : ''}`;
   }
 
   // sugestões e problemas: duas ligações no fim do menu, que abrem um formulário no GitHub

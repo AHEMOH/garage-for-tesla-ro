@@ -27,6 +27,7 @@ class GarageForTeslaCardEditor extends HTMLElement {
         { name: 'interior', selector: { select: { mode: 'dropdown', options: [{ value: 'white', label: this._tr('int_white') }, { value: 'black', label: this._tr('int_black') }] } } },
         { name: 'theme', selector: { select: { mode: 'dropdown', options: [{ value: 'auto', label: this._tr('ed_auto') }, { value: 'light', label: this._tr('ed_light') }, { value: 'dark', label: this._tr('ed_dark') }] } } },
       ] },
+      { type: 'grid', name: '', schema: [{ name: 'plate', selector: { text: {} } }, { name: 'plate_country', selector: { text: {} } }] },
       { name: 'charger', selector: { select: { mode: 'dropdown', options: ['plugged', 'always', 'off'].map(k => ({ value: k, label: this._tr('wc_' + k) })) } } },
       { name: 'readonly', selector: { boolean: {} } },
       // read-only: no shortcuts and no menu to choose; instead, which sections the info panel shows and where it sits

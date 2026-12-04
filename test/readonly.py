@@ -16,7 +16,7 @@ import sys, os, re, asyncio
 from playwright.async_api import async_playwright
 
 URL = 'http://localhost:8765/test/index.html?'
-DE = 'integ=fleet_de&model=modely_juniper&lang=en&cfglang=de&int=black&theme=dark&h=640px'
+DE = 'integ=fleet_de&model=modely_standard&plate=GF%20T%202026E&platec=D&lang=en&cfglang=de&int=black&theme=dark&h=640px'
 RO = DE + '&ro=1'
 ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
 fails = []
@@ -53,6 +53,7 @@ LOOK = """() => {
     sum: sum ? { text: sum.textContent, tone: sum.classList.contains('warn') ? 'warn' : 'ok' } : null, secs, text: sr.querySelector('.info').textContent,
     cut: [...sr.querySelectorAll('.ir .k, .ir .v, .isum span')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent),
     pillsOut: [...sr.querySelectorAll('.tag:not(.hide) .pill')].map(e => e.getBoundingClientRect()).filter(b => b.top < 0 || b.left < 0 || b.right > r.clientWidth).length,
+    camOff: (S => +S.camera.position.distanceTo(S.HOME.target.clone().addScaledVector(S.HOME.dir, S._homeDist())).toFixed(3))(c._scene),
     cols: r.style.getPropertyValue('--info-cols'), right: c._scene.rightInset, bottom: c._scene.bottomInset, status: sr.querySelector('.status').textContent,
     infoBox: (b => ({ x: b.x, y: b.y, w: b.width, h: b.height }))(sr.querySelector('.info').getBoundingClientRect()), rootH: r.clientHeight, rootW: r.clientWidth };
 }"""
@@ -72,7 +73,7 @@ async def main(out):
             return pg
 
         async def shot(pg, name):
-            await pg.evaluate('() => { const S = window.__card._scene; if (S) S.G.t0 = performance.now() - 750; }')   # same moment of the pulse in every picture
+            await pg.evaluate('() => { const S = window.__card._scene; if (S) S.G.t0 = performance.now() - 200; }')   # the orange pulse of open parts peaks 0.6 s after t0
             await pg.wait_for_timeout(400)
             await pg.screenshot(path=os.path.join(out, name + '.png'), timeout=180000)
 
@@ -106,6 +107,7 @@ async def main(out):
         check('3D model credit still visible', 'BloxBloger' in v['credit'] and 'CC BY-NC' in v['credit'], v['credit'])
         check('strip under the car, four columns', 'info-strip' in v['cls'] and 'narrow' not in v['cls'] and v['cols'] == '4', (v['cls'], v['cols']))
         check('strip takes at most 40 % of the card', v['infoBox']['h'] <= .4 * v['rootH'], v['infoBox'])
+        check('the fly-in ended at the home view', v['camOff'] < .02, v['camOff'])
         await shot(pg, 'ro_800x640_parked'); await pg.close()
 
         print('2. Something open: driver door, frunk, unlocked')
@@ -185,6 +187,29 @@ async def main(out):
         pg = await page(RO + '&fps=10', 800, 640, wait=4000)
         n = await pg.evaluate(FRAMES)
         check('fps: 10 draws about 20 frames in 2 s', 10 <= n <= 26, n)
+        await pg.close()
+
+        print('6b. 3D pieces: doors and lids that open, licence plate, Standard trim')
+        PARTS = """() => { const G = window.__card._scene.G, deg = r => Math.round(r * 180 / Math.PI);
+          return { parts: Object.fromEntries((G.parts || []).map(p => [p.key, deg(p.pivot.rotation[p.axis])])), pieces: Object.fromEntries((G.parts || []).map(p => [p.key, p.pivot.children.length])),
+            plates: (G.plates || []).map(m => m.visible), covers: (G.covers || []).length, zoom: +(window.__card._scene._openK || 0).toFixed(2),
+            spokes: (G.mats.black222 || []).some(m => m.visible), bar: (G.mats.HeadLight || []).filter(m => !m.visible).length }; }"""
+        pg = await page(RO + '&door=1&frunk=1', wait=4000)
+        v = await pg.evaluate(PARTS)
+        check('driver door and hood are swung open, everything else is shut', v['parts'] == {'frunk': 40, 'trunk': 0, 'df': -58, 'dr': 0, 'pf': 0, 'pr': 0}, v['parts'])
+        check('each door carries its window, handle and mirror', v['pieces']['df'] >= 6 and v['pieces']['dr'] >= 4 and v['pieces']['pf'] == v['pieces']['df'], v['pieces'])
+        check('the camera backs off while something is open', v['zoom'] > .9, v['zoom'])
+        check('plate shown at the front and the rear', v['plates'] == [True, True], v['plates'])
+        check('Standard trim: four wheel covers, no spokes, no light bar', v['covers'] == 4 and not v['spokes'] and v['bar'] == 1, v)
+        check('still no service call', await pg.evaluate('() => window.__calls.length') == 0)
+        await pg.close()
+        pg = await page(RO.replace('modely_standard', 'modely_juniper').replace('&plate=GF%20T%202026E&platec=D', '') + '&trunk=1&doors=1', wait=4000)
+        v = await pg.evaluate(PARTS)
+        check('Model Y (2025+): tailgate and three doors open, no plate, own wheels', v['parts'] == {'frunk': 0, 'trunk': -62, 'df': 0, 'dr': -58, 'pf': 58, 'pr': 58} and v['plates'] == [False, False] and v['covers'] == 0 and v['spokes'], v)
+        await pg.close()
+        pg = await page('theme=dark&lang=en&door=1&frunk=1&plate=AB%20123', 1280, 800, wait=4000)
+        v = await pg.evaluate(PARTS)
+        check('models without pieces are untouched (Model 3: orange pulse only)', v['parts'] == {} and v['plates'] == [] and v['covers'] == 0, v)
         await pg.close()
 
         print('7. Without readonly')
