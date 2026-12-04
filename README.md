@@ -1,8 +1,45 @@
-# Garage for Tesla
+# Garage for Tesla RO
 
-A 3D dashboard card for Home Assistant that puts your Tesla front and centre: a real 3D model on a glass floor, tinted to match your paint, with the car's status where it belongs and every control one tap away.
+A fork of [Garage for Tesla](https://github.com/diogopires21-alt/garage-for-tesla) by Diogo Pires: the same 3D dashboard card for Home Assistant, plus a **read-only mode with an info panel** for dashboards that are only looked at, for example a wall tablet, or a car whose API key is not allowed to send commands.
 
 > **Not affiliated with Tesla, Inc.** "Tesla", "Model 3" and "Model Y" are trademarks of Tesla, Inc. This is a free community project.
+
+![Read-only mode with the info panel](docs/readonly-dark.png)
+
+## What this fork adds
+
+- **`readonly: true`**: no controls menu, no shortcuts, no confirmation dialogs. The tags on the car are plain labels. The card cannot call any Home Assistant service in this mode, so it can neither send a command nor wake the car.
+- **Info panel** in read-only mode, in the same frosted glass as the menu: **Security** (one summary line, then lock, doors, windows, frunk, trunk, charge port, Sentry), **Charging**, **Climate** and **Vehicle**. Beside the car on wide cards, a strip of columns under the car on narrower ones. Values that are unknown or unavailable are left out.
+- **Tags show the state**: a closed frunk says "Closed", not "Open" (the action). Open is orange.
+- **The empty menu disappears**: with nothing to control there is no empty "Controls" panel and no menu button, and the car is centred in the whole card.
+- **`language`**: `en`, `de` or `pt`, independent of the Home Assistant profile language.
+- **`fps`**: optional frame limit for tablets that show the card all day.
+- Its own card type, `custom:garage-for-tesla-ro-card`, so it can be installed next to the original.
+
+Without `readonly` the card behaves like the original 1.6.0, except for the tag texts and the hidden empty menu.
+
+### Read-only mode
+
+```yaml
+type: custom:garage-for-tesla-ro-card
+readonly: true
+info: [security, charging, climate, vehicle]   # optional: which sections, in which order; false = no panel
+info_position: auto                            # auto (beside the car from 1100 px card width, else below), side, bottom
+language: de                                   # optional
+```
+
+What the panel shows:
+
+| Section | Always | Only when it applies |
+|---|---|---|
+| `security` | Summary ("All closed and locked" or what is open), lock, doors, windows, frunk, trunk, charge port, Sentry | Person in car |
+| `charging` | Charge limit, charge current, cable, cable lock, scheduled charging, charged today, charged this month, consumption | While charging: where (home, Supercharger, other), power, current and voltage, charge speed, energy added, full at |
+| `climate` | Climate with target temperature, front seat heaters, steering wheel, defrost, cabin overheat protection, preconditioning, battery heater | Rear seat heaters while on |
+| `vehicle` | Location, status (online or asleep), time of the last reading, odometer, software version | Update available |
+
+"Charged today", "this month" and the consumption come from Home Assistant's own long-term statistics of the "energy added" sensor and the odometer. That is one read of Home Assistant's database, at most every 10 minutes. It is not a command, and it does not reach the car. The consumption is a rough figure (energy charged over distance driven in the last 30 days) and appears once at least 150 km were driven.
+
+The time of the last reading is the newest change among the car's sensors. A sleeping car is not asked for fresh values.
 
 ![Garage for Tesla](docs/preview-dark.png)
 
@@ -40,7 +77,7 @@ TeslaMate can create the car in Home Assistant by itself (MQTT discovery, see th
 - **TeslaMate and another integration** (for example Tesla Fleet): pick the car from the other integration under **Car** and the TeslaMate car under **TeslaMate data**. The information comes from TeslaMate, which updates more often; the buttons keep using the other integration.
 
 ```yaml
-type: custom:garage-for-tesla-card
+type: custom:garage-for-tesla-ro-card
 device_id: 0123456789abcdef            # the car from Tesla Fleet, Tessie, Teslemetry…
 teslamate_device_id: fedcba9876543210  # the car created by TeslaMate
 ```
@@ -50,14 +87,18 @@ If something isn't detected, you can point the card to the right entity with `en
 <!-- ha-marketplace:exclude-start -->
 ## Install
 
+The fork is not in the store's list, so it is added by its link.
+
 **Home Assistant 2026.11 or newer**
 
-1. Settings → Marketplace → search for **Garage for Tesla** and install it.
-2. Reload the browser when asked.
+1. Settings → Marketplace → **Add from link** and paste `https://github.com/AHEMOH/garage-for-tesla-ro`.
+2. Install **Garage for Tesla RO** and reload the browser when asked.
 
-Not in the search results yet? Settings → Marketplace → **Add from link** and paste `https://github.com/diogopires21-alt/garage-for-tesla`.
+**Older versions of Home Assistant (HACS)**: HACS → ⋮ → **Custom repositories**, paste the same link, type **Dashboard**, then install **Garage for Tesla RO**.
 
-**Older versions of Home Assistant**: the card is also in the community store that the Marketplace replaced. Search for **Garage for Tesla** under *Dashboard*.
+**By hand**: copy everything in [`dist/`](dist) to `/config/www/garage-for-tesla-ro/` and add `/local/garage-for-tesla-ro/garage-for-tesla-ro-card.js` as a dashboard resource (JavaScript module). The `.glb` files must stay next to the `.js` file.
+
+The original card can stay installed; the two do not get in each other's way.
 <!-- ha-marketplace:exclude-end -->
 
 ## Add it to a dashboard
@@ -65,18 +106,18 @@ Not in the search results yet? Settings → Marketplace → **Add from link** an
 The best fit is a dashboard (or view) in **Panel** mode so the card fills the screen:
 
 1. Create a new dashboard, open a view, set the view type to **Panel (single card)**.
-2. Add card → **Garage for Tesla**. Your car is picked automatically.
+2. Add card → **Garage for Tesla RO**. Your car is picked automatically.
 
 Minimal YAML:
 
 ```yaml
-type: custom:garage-for-tesla-card
+type: custom:garage-for-tesla-ro-card
 ```
 
 All options:
 
 ```yaml
-type: custom:garage-for-tesla-card
+type: custom:garage-for-tesla-ro-card
 device_id: 0123456789abcdef          # optional, first Tesla car found if empty
 teslamate_device_id: fedcba987654321 # optional, the TeslaMate car: information comes from it (see TeslaMate above)
 name: K.I.T.T.                       # optional, defaults to the device name
@@ -90,6 +131,11 @@ menu: [lock, sentry, climate, defrost, seat_fl, seat_fr, charge, charge_port, ch
 height: 720px                        # optional, full height by default
 confirm: true                        # ask before unlock / frunk / trunk
 feedback: true                       # false hides "Suggest an idea" and "Report a problem" at the end of the menu
+readonly: false                      # true: display only, see "Read-only mode" above
+info: [security, charging, climate, vehicle]   # read-only: sections of the info panel; false = no panel
+info_position: auto                  # read-only: auto, side, bottom
+language: de                         # optional: en, de, pt (default: the Home Assistant language)
+fps: 30                              # optional: frame limit while the car is not being turned (default: no limit)
 entities:                            # optional overrides
   battery: sensor.my_car_battery
 ```
@@ -137,7 +183,7 @@ The card finds these sensors by itself with Tessie, Teslemetry, Tesla Fleet and 
 Example with the charge cable and the location set by hand:
 
 ```yaml
-type: custom:garage-for-tesla-card
+type: custom:garage-for-tesla-ro-card
 entities:
   cable: binary_sensor.my_car_charge_cable    # on/off sensor, not the charge port door
   location: device_tracker.my_car_location   # home / not_home
@@ -147,9 +193,11 @@ entities:
 
 At the end of the controls menu there are two links, **Suggest an idea** and **Report a problem**. They open a form on GitHub with the card version already filled in (for problems also the 3D model, the integration, the Home Assistant version and the browser or app). The card sends nothing by itself: you see everything first and you decide whether to submit it. Your car's name, licence plate, location and entity names are not included.
 
-You can also [open the forms here](https://github.com/diogopires21-alt/garage-for-tesla/issues/new/choose).
+In this fork the links point to the fork's own repository, not to the original project. In read-only mode there is no menu and so there are no links.
 
 ## Credits
+
+The card is [Garage for Tesla](https://github.com/diogopires21-alt/garage-for-tesla) by **Diogo Pires** ([MIT licence](LICENSE)). This fork adds the read-only mode, the info panel and the options listed at the top.
 
 3D models (compressed for the web, rotated and with renamed materials; the paint and seats are recoloured at runtime):
 
@@ -165,8 +213,13 @@ Other:
 - Font for the energy on the floor: [Inter](https://github.com/rsms/inter) Light by The Inter Project Authors, [SIL Open Font License 1.1](third-party/Inter-OFL.txt) (only the characters it needs are embedded).
 - Code: [MIT licence](LICENSE). The 3D models and the font keep their own licences: see [third-party](third-party/README.md).
 
-## Roadmap
+## Development
 
-- More 3D models (Model S, Model X, Cybertruck) so you can pick yours.
-- Open windows shown on the 3D model.
-- Map card with the car's location.
+```
+npm ci
+npm run build                 # dist/garage-for-tesla-ro-card.js and the .glb files
+python -m http.server 8765    # in the repo root, for the test pages
+python test/readonly.py       # read-only mode: clicks everything, fails if a single service call is made
+```
+
+`test/index.html?integ=fleet_de&model=modely_juniper&ro=1&cfglang=de` shows the read-only mode with the entities of the official Tesla Fleet integration on a German Home Assistant.
