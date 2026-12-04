@@ -114,8 +114,12 @@ export function plateCanvas(text, country) {
     left = bw + 20;
   }
   x.lineWidth = 6; x.strokeStyle = '#111'; rr(3, 3, W - 6, H - 6, r - 2); x.stroke();
-  // text: groups separated by spaces; fitted to the free width
-  const groups = String(text || '').trim().toUpperCase().split(/\s+/).filter(Boolean), seals = /^d$/i.test(country || '') && groups.length > 1;
+  // text: groups separated by spaces (a hyphen counts as a space); fitted to the free width.
+  // German plates are often typed without the gaps ("M-AB1234E"): there the letters and the number are split as well.
+  const german = /^d$/i.test(country || '');
+  let clean = String(text || '').toUpperCase().replace(/-/g, ' ').trim();
+  if (german) clean = clean.replace(/([A-ZÄÖÜ])(\d)/g, '$1 $2');
+  const groups = clean.split(/\s+/).filter(Boolean), seals = german && groups.length > 1;
   x.fillStyle = '#111'; x.textAlign = 'left'; x.textBaseline = 'middle';
   const font = px => `700 ${px}px "Bahnschrift","DIN Alternate","Roboto Condensed","Arial Narrow",Arial,sans-serif`;
   const gap = px => px * .22, sealW = px => px * .42;

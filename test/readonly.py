@@ -206,6 +206,10 @@ async def main(out):
         check('courtesy light is on, front trunk has its tub', v['light'] > 1 and v['tub'], (v['light'], v['tub']))
         check('the camera backs off while something is open', v['zoom'] > .9, v['zoom'])
         check('plate shown at the front and the rear', v['plates'] == [True, True], v['plates'])
+        same = await pg.evaluate("""() => { const S = window.__card._scene, pic = (t, c) => { S.setPlate(t, c); return S._plateMat.map.image.toDataURL(); };
+          pic('XX 1', 'D');   // something else first, so every picture below is drawn afresh
+          const a = pic('GF T 2026E', 'D'), b = pic('gf-t2026e', 'D'), c = pic('GF T 2026E', ''); S.setPlate('GF T 2026E', 'D'); return [a === b, a !== c]; }""")
+        check('plate typed as "gf-t2026e" gives the same plate; without a country there is no EU band', same == [True, True], same)
         check('Standard trim: four wheel covers, no spokes, no light bar', v['covers'] == 4 and not v['spokes'] and v['bar'] == 1, v)
         check('still no service call', await pg.evaluate('() => window.__calls.length') == 0)
         await pg.close()

@@ -137,7 +137,7 @@ device_id: 0123456789abcdef          # optional, first Tesla car found if empty
 teslamate_device_id: fedcba987654321 # optional, the TeslaMate car: information comes from it (see TeslaMate above)
 name: K.I.T.T.                       # optional, defaults to the device name
 car_model: model3_highland           # model3_highland, model3_classic, modely_juniper, modely_standard, modely_classic
-plate: GF T 2026E                    # optional: licence plate text (Model Y 2025+ and Standard); spaces separate the groups
+plate: GF T 2026E                    # optional: licence plate text (Model Y 2025+ and Standard); spaces or hyphens separate the groups
 plate_country: D                     # optional: letter(s) in the blue EU band; without it the plate has no band
 color: pearl_white                   # only colours that exist for the chosen model (see below)
 interior: white                      # white or black
