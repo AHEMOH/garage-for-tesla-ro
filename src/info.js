@@ -78,7 +78,8 @@ function rowsFor(c, sec) {
       add(t('i_today'), kwh(st.today), st.today > 0 ? '' : 'dim');
       add(t('i_month'), kwh(st.month), st.month > 0 ? '' : 'dim');
       // rough figure: energy charged over distance driven, last 30 days; only once there is enough distance to mean something
-      if (st.dist30 >= 150 && st.kwh30 > 0) add(t('i_cons'), '≈ ' + c._fmt(st.kwh30 / st.dist30 * 100, 1) + ' kWh/100 ' + st.distUnit);
+      // (on a phone the two columns are narrow: "Per 100 km  ≈ 34.9 kWh" instead of "Consumption  ≈ 34.9 kWh/100 km")
+      if (st.dist30 >= 150 && st.kwh30 > 0) { const v = '≈ ' + c._fmt(st.kwh30 / st.dist30 * 100, 1) + ' kWh'; if (c._narrow) add(t('i_per') + ' 100 ' + st.distUnit, v); else add(t('i_cons'), v + '/100 ' + st.distUnit); }
     }
   }
 

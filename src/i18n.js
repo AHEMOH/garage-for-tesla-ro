@@ -36,6 +36,9 @@ const STR = {
     model_changed: 'modified', ed_plate: 'Licence plate (optional)', ed_plate_country: 'Country letter in the blue EU band (optional, e.g. D)',
     map_credit: 'Map', ed_map: 'Mini-map of where the car is', ed_map_help: 'A faint street plan in a corner, drawn from the map data Home Assistant itself provides (2026.11 or newer). It shows where the car is parked.',
     ed_map_position: 'Position of the mini-map', mp_br: 'Bottom right', mp_bl: 'Bottom left', mp_tr: 'Top right', mp_tl: 'Top left',
+    i_per: 'Per', ed_scale: 'Size of texts and labels (empty: automatic)', ed_tags: 'Labels on the car',
+    tg_auto: 'Automatic', tg_always: 'Always all', tg_alerts: 'Only what is open or plugged in', tg_none: 'None',
+    ed_map_address: 'Address at the mini-map', ed_map_address_help: 'Street and house number of where the car is, worked out from the same map data. A good guess, not always the exact house.',
     i_notes: 'Release notes (opens notateslaapp.com)', ed_release_notes: 'Software version links to its release notes', ed_release_notes_help: 'A tap opens the page of that version on notateslaapp.com in a new tab (English).',
   },
   pt: {
@@ -99,6 +102,9 @@ const STR = {
     model_changed: 'verändert', ed_plate: 'Kennzeichen (optional)', ed_plate_country: 'Länderbuchstabe im blauen EU-Feld (optional, z. B. D)',
     map_credit: 'Karte', ed_map: 'Mini-Karte mit dem Standort des Autos', ed_map_help: 'Ein blasser Straßenplan in einer Ecke, gezeichnet aus den Kartendaten, die Home Assistant selbst bereitstellt (ab 2026.11). Sie zeigt, wo das Auto steht.',
     ed_map_position: 'Position der Mini-Karte', mp_br: 'Unten rechts', mp_bl: 'Unten links', mp_tr: 'Oben rechts', mp_tl: 'Oben links',
+    i_per: 'Je', ed_scale: 'Größe von Texten und Schildchen (leer: automatisch)', ed_tags: 'Schildchen am Auto',
+    tg_auto: 'Automatisch', tg_always: 'Immer alle', tg_alerts: 'Nur was offen oder eingesteckt ist', tg_none: 'Keine',
+    ed_map_address: 'Adresse an der Mini-Karte', ed_map_address_help: 'Straße und Hausnummer des Standorts, ermittelt aus denselben Kartendaten. Eine gute Schätzung, nicht immer das exakte Haus.',
     i_notes: 'Versionshinweise (öffnet notateslaapp.com)', ed_release_notes: 'Software-Version verlinkt auf die Versionshinweise', ed_release_notes_help: 'Ein Tippen öffnet die Seite dieser Version auf notateslaapp.com in einem neuen Tab (englisch).',
   },
 };

@@ -11,7 +11,8 @@
 import { readTile } from './mvt.js';
 
 const Z = 14, WORLD = 2 ** Z, EARTH = 40075016.686;   // the proxy serves vector tiles up to zoom 14
-const LAYERS = new Set(['ocean', 'water_polygons', 'water_lines', 'land', 'sites', 'buildings', 'streets', 'street_polygons']);
+const LAYERS = new Set(['ocean', 'water_polygons', 'water_lines', 'land', 'sites', 'buildings', 'streets', 'street_polygons', 'street_labels', 'addresses']);
+const PATHS = /^(footway|path|cycleway|steps|track|bridleway|pedestrian)$/;
 const RETRY = 60000, KEEP = 12;
 
 // streets: [tone, width in px at 1.5 m per px]; drawn in this order, so a main road lies over the side street it crosses
@@ -36,11 +37,12 @@ const palette = dark => {
 };
 
 export class MiniMap {
-  constructor(canvas) { this.canvas = canvas; this.tiles = new Map(); this.loading = new Map(); this.key = ''; this.shown = false; this.off = false; this.offUntil = 0; this.draws = 0; }
+  constructor(canvas) { this.canvas = canvas; this.tiles = new Map(); this.loading = new Map(); this.key = ''; this.shown = false; this.off = false; this.offUntil = 0; this.draws = 0; this.address = ''; }
 
   // o: { lat, lon, span (metres across 300 px), dark (light ink on a dark stage), w, h (CSS px),
-  //      ax, ay (where the car sits in the picture, 0…1), rx, ry (how far the picture reaches around it, as a share of w and h) }
-  // onChange(shown): called when a picture appeared or the map went away
+  //      ax, ay (where the car sits in the picture, 0…1), rx, ry (how far the picture reaches around it, as a share of w and h),
+  //      driving (the address is the street only), numberFirst ("12 Main Street" instead of "Hauptstraße 12") }
+  // onChange(shown): called when a new picture was drawn or the map went away; this.address then has the address, or ''
   update(hass, o, onChange) {
     const can = !!hass && typeof hass.fetchWithAuth === 'function' && o.w > 20 && o.h > 20 && !this.off && Date.now() >= this.offUntil;
     if (!can) { this._show(false, onChange); this.key = ''; return; }
@@ -48,7 +50,7 @@ export class MiniMap {
     if (!(isFinite(o.lat) && isFinite(o.lon)) || Math.abs(o.lat) > 85 || (o.lat === 0 && o.lon === 0)) { if (o.w !== this.dw || o.h !== this.dh) { this._show(false, onChange); this.key = ''; } return; }
     const v = this._view(o);
     // the same picture again? A position within 2 px of the one that was drawn is the same place (a parked car's position jitters)
-    const key = [o.span, o.dark ? 1 : 0, o.w, o.h, v.dpr, o.ax, o.ay, o.rx, o.ry].join('|');
+    const key = [o.span, o.dark ? 1 : 0, o.w, o.h, v.dpr, o.ax, o.ay, o.rx, o.ry, o.driving ? 1 : 0, o.numberFirst ? 1 : 0].join('|');
     if (key === this.key && this.at && Math.hypot(v.tx - this.at[0], v.ty - this.at[1]) * v.ppt < 2) return;
     this.key = key; this.at = [v.tx, v.ty];
     const job = this.job = (this.job || 0) + 1, stale = () => job !== this.job || !this.key;   // something newer was asked for meanwhile
@@ -58,7 +60,9 @@ export class MiniMap {
       .then(list => {
         if (stale()) return;
         if (!list) { this._show(false, onChange); this.key = ''; return; }
-        this._draw(v, o, list); this.dw = o.w; this.dh = o.h; this._show(true, onChange);
+        this._draw(v, o, list); this.dw = o.w; this.dh = o.h;
+        try { this.address = this._address(v, o, list); } catch (e) { this.address = ''; }
+        this.shown = true; if (onChange) onChange(true);
       })
       .catch(() => { if (!stale()) { this.key = ''; this.offUntil = Date.now() + RETRY; this._show(false, onChange); } });
   }
@@ -71,7 +75,7 @@ export class MiniMap {
     const cx = Math.floor(tx), cy = Math.floor(ty);
     need.push([((cx % WORLD) + WORLD) % WORLD, cy, cx]);   // the car's own tile first
     for (let y = Math.floor(y0); y <= Math.floor(y1); y++) for (let x = Math.floor(x0); x <= Math.floor(x1); x++) if (y >= 0 && y < WORLD && need.length < 9 && !(x === cx && y === cy)) need.push([((x % WORLD) + WORLD) % WORLD, y, x]);
-    return { tx, ty, cx, cy, ppt, mpp, need, dpr: Math.min(2, window.devicePixelRatio || 1) };
+    return { tx, ty, cx, cy, ppt, mpp, tileM, need, dpr: Math.min(2, window.devicePixelRatio || 1) };
   }
 
   // one tile, decoded; from memory if it was needed before; null if it cannot be had
@@ -91,9 +95,39 @@ export class MiniMap {
     this.loading.set(id, job); return job;
   }
 
-  _show(on, onChange) { if (on === this.shown) return; this.shown = on; if (onChange) onChange(on); }
+  _show(on, onChange) { if (!on) this.address = ''; if (on === this.shown) return; this.shown = on; if (onChange) onChange(on); }
   // the card took the map away (switched off, no room): whatever is still on its way is dropped
-  clear() { this.key = ''; this.shown = false; }
+  clear() { this.key = ''; this.shown = false; this.address = ''; }
+
+  // The address of where the car is, from the same tiles: "Hauptstraße 12". The tiles carry house numbers as points and
+  // street names along the streets, but not which street a number belongs to. So: the house number nearest to the car
+  // (within 40 m), and the named street nearest to that house; a footpath only counts if no street is near.
+  // Without a house nearby, or while driving, it is the street alone. A good guess, not a land register.
+  _address(v, o, list) {
+    const M = v.tileM;
+    const scan = (name, type, fn) => v.need.forEach((t, i) => {
+      const L = list[i] && list[i][name]; if (!L) return;
+      const k = M / L.extent, ox = (t[2] - v.tx) * M, oy = (t[1] - v.ty) * M;   // tile units → metres from the car
+      for (const f of L.features) if (f.type === type) fn(f, k, ox, oy);
+    });
+    let house = null, street = null;
+    if (!o.driving) scan('addresses', 1, (f, k, ox, oy) => {
+      const n = f.props.housenumber; if (n == null || n === '') return;
+      for (const r of f.geom) { const x = ox + r[0] * k, y = oy + r[1] * k, d = Math.hypot(x, y); if (d < 40 && (!house || d < house.d)) house = { d, x, y, n: String(n) }; }
+    });
+    const px = house ? house.x : 0, py = house ? house.y : 0;
+    scan('street_labels', 2, (f, k, ox, oy) => {
+      const name = f.props.name; if (!name) return;
+      const kind = String(f.props.kind || ''), extra = PATHS.test(kind) ? 30 : kind === 'service' ? 15 : 0;
+      for (const r of f.geom) for (let i = 0; i + 3 < r.length; i += 2) {
+        const ax = ox + r[i] * k, ay = oy + r[i + 1] * k, dx = ox + r[i + 2] * k - ax, dy = oy + r[i + 3] * k - ay, l = dx * dx + dy * dy;
+        const u = l ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l)) : 0, d = Math.hypot(px - ax - u * dx, py - ay - u * dy);
+        if (d < 90 && (!street || d + extra < street.s)) street = { s: d + extra, name: String(name) };
+      }
+    });
+    if (!street) return '';
+    return !house ? street.name : o.numberFirst ? house.n + ' ' + street.name : street.name + ' ' + house.n;
+  }
 
   _draw(v, o, list) {
     const cv = this.canvas, dpr = v.dpr, W = Math.round(o.w * dpr), H = Math.round(o.h * dpr);

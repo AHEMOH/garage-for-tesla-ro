@@ -22,7 +22,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--fg2);font-size:15px;transition:opacity .5s}
 .loading.done{opacity:0;pointer-events:none}
 
-.hdr{position:absolute;left:32px;top:28px;right:32px;pointer-events:none;display:flex;flex-direction:column;gap:6px}
+.hdr{position:absolute;left:32px;top:28px;right:32px;pointer-events:none;display:flex;flex-direction:column;gap:6px;transform:scale(var(--ui,1));transform-origin:0 0}
 .hdr .name{font-size:34px;line-height:1.1;font-weight:700;letter-spacing:.2px;font-family:"SF Pro Display",var(--font)}
 .batt{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:600;margin-top:2px}
 .batt .cell{position:relative;width:34px;height:15px;border-radius:5px;border:1.5px solid var(--fg3);padding:1.5px}
@@ -47,10 +47,10 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .tag.hide{opacity:0;pointer-events:none}
 .tag .dot{position:absolute;left:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:var(--fg);box-shadow:0 0 0 3px color-mix(in srgb,var(--fg) 18%,transparent)}
 .tag .stem{position:absolute;left:-.5px;bottom:0;width:1px;height:var(--h,34px);background:linear-gradient(to top,var(--fg),transparent);opacity:.55}
-.tag .pill{position:absolute;bottom:var(--h,34px);left:0;transform:translateX(-50%);pointer-events:auto;display:flex;align-items:center;gap:8px;white-space:nowrap;
+.tag .pill{position:absolute;bottom:var(--h,34px);left:0;transform:translateX(calc(-50% + var(--dx,0px))) scale(var(--ui,1));transform-origin:50% 100%;pointer-events:auto;display:flex;align-items:center;gap:8px;white-space:nowrap;
   min-height:40px;padding:7px 14px 7px 10px;border-radius:14px;background:var(--chip);border:1px solid var(--chip-b);
   -webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%);box-shadow:0 6px 20px rgba(0,0,0,.18);transition:transform .1s var(--ease),background .2s}
-.tag .pill:active{transform:translateX(-50%) scale(.96)}
+.tag .pill:active{transform:translateX(calc(-50% + var(--dx,0px))) scale(calc(var(--ui,1)*.96))}
 .tag .pill ha-icon{--mdc-icon-size:20px}
 .tag .pill .t{display:flex;flex-direction:column;line-height:1.15;text-align:left}
 .tag .pill b{font-size:13px;font-weight:600}
@@ -229,7 +229,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .root.has-info .scredit{display:none}
 /* wide card: beside the car, where the menu used to be */
 .root.info-side{--menu-w:calc(var(--info-w,230px) + 32px)}
-.root.info-side .info{justify-self:end;align-self:start;width:var(--info-w,230px);max-height:calc(100% - 32px);margin:16px 16px 16px 0;border-radius:26px;padding:18px 18px 12px;gap:16px 22px;overflow-y:auto;scrollbar-width:none}
+.root.info-side .info{justify-self:end;align-self:start;width:var(--info-w,230px);max-height:calc((100% - 32px)/var(--ui,1));transform:scale(var(--ui,1));transform-origin:100% 0;margin:16px 16px 16px 0;border-radius:26px;padding:18px 18px 12px;gap:16px 22px;overflow-y:auto;scrollbar-width:none}
 .root.info-side .info::-webkit-scrollbar{display:none}
 /* narrower card: a strip of columns floating over the bottom of the stage; the car is centred in what is left above it */
 .root.info-strip{--menu-w:0px}
@@ -260,10 +260,13 @@ a.ir:active .v{opacity:.6}
 .root.light .ir.hl .v{color:#0060df}
 /* ---------- mini-map: a faint schematic of where the car is, behind the 3D canvas ---------- */
 .mmap{position:absolute;pointer-events:none;opacity:0;transition:opacity 1.2s var(--ease)}.mmap.on{opacity:1}
-.mosm{position:absolute;font-size:9px;line-height:1;letter-spacing:.2px;color:var(--fg3);white-space:nowrap}
-.mdot{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--blue);pointer-events:none;opacity:0;transition:opacity 1.2s var(--ease);
+.mosm{position:absolute;font-size:calc(9px*var(--ui,1));line-height:1;letter-spacing:.2px;color:var(--fg3);white-space:nowrap}
+.mdot{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--blue);pointer-events:none;opacity:0;transition:opacity 1.2s var(--ease);transform:scale(var(--ui,1));
   box-shadow:0 0 0 2.5px #fff,0 0 0 9px color-mix(in srgb,var(--blue) 24%,transparent),0 2px 6px rgba(0,0,0,.35)}
 .mdot.on{opacity:1}
+.maddr{position:absolute;pointer-events:none;opacity:0;transition:opacity 1.2s var(--ease);font-size:calc(12.5px*var(--ui,1));font-weight:600;line-height:calc(16px*var(--ui,1));color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  text-shadow:0 0 6px var(--edge),0 0 2px var(--edge)}
+.maddr.on{opacity:.92}
 .info .credit{grid-column:1 / -1;margin:0;font-size:10px;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .root.info-side .info .credit,.root.narrow .info .credit{white-space:normal}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation-duration:.01ms!important}}

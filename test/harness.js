@@ -51,6 +51,10 @@ class HaForm extends HTMLElement {
 customElements.define('ha-form', HaForm);
 
 const q = new URLSearchParams(location.search);
+// Where the car of the test page stands: an invented spot, given as a place inside one map tile (zoom 14; 808 / 1340 of 4096
+// units in), because the invented map further down is drawn in tile units. Latitude and longitude follow from it.
+const CAR_TILE = [8647, 5556], CAR_UV = [808, 1340];
+const LON0 = (CAR_TILE[0] + CAR_UV[0] / 4096) / 16384 * 360 - 180, LAT0 = Math.atan(Math.sinh(Math.PI * (1 - 2 * (CAR_TILE[1] + CAR_UV[1] / 4096) / 16384))) * 180 / Math.PI;
 const demo = document.getElementById('demo');
 // no mockup publicado o .glb vai embutido (o alojamento não serve .glb)
 // cada modelo num ficheiro à parte (car-model-<chave>.js), carregado só quando é escolhido
@@ -242,7 +246,7 @@ const mkFleetDE = () => {
     ['sensor.geschwindigkeit', 'drive_state_speed', q.get('drive') ? '52' : '0.0', { unit_of_measurement: 'km/h' }],
     ['device_tracker.' + Y + 'route', 'route', 'unknown', {}],
     // an invented position (a field in the middle of nowhere), never a real one; ?nogps=1: a tracker without coordinates
-    ['device_tracker.' + Y + 'standort', 'location', q.get('loc') || 'home', q.get('nogps') ? {} : { latitude: +q.get('lat') || 50.0004, longitude: +q.get('lon') || 10.0007, gps_accuracy: 8 }],
+    ['device_tracker.' + Y + 'standort', 'location', q.get('loc') || 'home', q.get('nogps') ? {} : { latitude: +q.get('lat') || LAT0, longitude: +q.get('lon') || LON0, gps_accuracy: 8 }],
     ['binary_sensor.' + Y + 'status', 'state', q.get('asleep') ? 'off' : 'on', {}],
     ['update.' + Y + 'update', 'vehicle_state_software_update_status', on('upd'), { installed_version: '2026.38.200', latest_version: q.get('upd') ? '2026.44.1' : '2026.38.200', release_summary: null, release_url: q.get('relurl') || null }],
     ['binary_sensor.' + Y + 'fahrertur_vorne', 'vehicle_state_df', on('door'), {}],
@@ -324,7 +328,8 @@ function mvtLayer(name, feats) {   // feats: [{ type: 2 line | 3 polygon, props,
     }
     for (const p of f.paths) {
       G.v(9); G.v(zz(p[0] - cx)); G.v(zz(p[1] - cy)); cx = p[0]; cy = p[1];
-      G.v((p.length / 2 - 1) * 8 + 2); for (let i = 2; i < p.length; i += 2) { G.v(zz(p[i] - cx)); G.v(zz(p[i + 1] - cy)); cx = p[i]; cy = p[i + 1]; }
+      if (p.length > 2) G.v((p.length / 2 - 1) * 8 + 2);
+      for (let i = 2; i < p.length; i += 2) { G.v(zz(p[i] - cx)); G.v(zz(p[i + 1] - cy)); cx = p[i]; cy = p[i + 1]; }
       if (f.type === 3) G.v(15);
     }
     F.msg(2, tags.a); F.tag(3, 0); F.v(f.type); F.msg(4, G.a); L.msg(2, F.a);
@@ -334,17 +339,28 @@ function mvtLayer(name, feats) {   // feats: [{ type: 2 line | 3 polygon, props,
   L.tag(5, 0); L.v(4096);
   return L.a;
 }
+// Invented street names (down the map, across the map) and house numbers. The tile has them the way the real ones do:
+// names along the streets (street_labels), house numbers as points (addresses), and nothing that ties a number to a street.
+const V_NAMES = ['Lindenallee', 'Gartenweg', 'Bahnhofstraße', 'Am Markt', 'Hauptstraße', 'Schillerstraße', 'Mühlenweg', 'Kirchgasse'];
+const H_NAMES = ['Rosenweg', 'Uferstraße', 'Parkstraße', 'Ringstraße', 'Feldweg', 'Bergstraße', 'Seeblick', 'Wiesengrund'];
+const DOOR = [CAR_UV[0] + 15, CAR_UV[1] - 12];   // the house the car stands at: "7a", about 7 m away
+// what the card should make of it, worked out here in the plainest way: the grid street nearest to a point
+const gridStreet = p => { const i = Math.round((p[0] - 256) / 512), j = Math.round((p[1] - 256) / 512); return Math.abs(p[0] - (i * 512 + 256)) <= Math.abs(p[1] - (j * 512 + 256)) ? V_NAMES[i] : H_NAMES[j]; };
+window.__addr = { parked: gridStreet(DOOR) + ' 7a', parkedEn: '7a ' + gridStreet(DOOR), driving: gridStreet(CAR_UV) };
 function fakeTile() {
-  const E = 4096, B = 512, rect = (x, y, w, h) => [x, y, x + w, y, x + w, y + h, x, y + h], streets = [], houses = [];
+  const E = 4096, B = 512, rect = (x, y, w, h) => [x, y, x + w, y, x + w, y + h, x, y + h], streets = [], houses = [], labels = [], doors = [];
   const river = y => y > 2650 && y < 3500, park = (x, y) => x >= B && x < 3 * B && y >= B && y < 2 * B;
   for (let i = 0; i < E / B; i++) {
-    const c = i * B + B / 2;
-    streets.push({ type: 2, props: { kind: i === 4 ? 'primary' : i === 2 ? 'tertiary' : 'residential' }, paths: [[c, 0, c, E]] });
-    streets.push({ type: 2, props: { kind: i === 3 ? 'secondary' : 'residential' }, paths: [[0, c, E, c]] });
+    const c = i * B + B / 2, kv = i === 4 ? 'primary' : i === 2 ? 'tertiary' : 'residential', kh = i === 3 ? 'secondary' : 'residential';
+    streets.push({ type: 2, props: { kind: kv }, paths: [[c, 0, c, E]] }); labels.push({ type: 2, props: { kind: kv, name: V_NAMES[i] }, paths: [[c, 0, c, E]] });
+    streets.push({ type: 2, props: { kind: kh }, paths: [[0, c, E, c]] }); labels.push({ type: 2, props: { kind: kh, name: H_NAMES[i] }, paths: [[0, c, E, c]] });
     for (let j = 0; j < E / B; j++) for (const [dx, dy] of [[70, 70], [300, 80], [80, 300], [290, 290]]) {
-      const x = i * B + B / 2 + dx, y = j * B + B / 2 + dy; if (x + 150 < E && y + 120 < E && !river(y) && !river(y + 120) && !park(x, y)) houses.push({ type: 3, paths: [rect(x, y, 140, 110)] });
+      const x = i * B + B / 2 + dx, y = j * B + B / 2 + dy; if (x + 150 < E && y + 120 < E && !river(y) && !river(y + 120) && !park(x, y)) { houses.push({ type: 3, paths: [rect(x, y, 140, 110)] }); doors.push({ type: 1, props: { housenumber: String(doors.length + 20) }, paths: [[x + 70, y + 55]] }); }
     }
   }
+  doors.push({ type: 1, props: { housenumber: '7a' }, paths: [DOOR] });
+  // a named footpath right under the car: nearer than any street, and still not the address
+  labels.push({ type: 2, props: { kind: 'footway', name: 'Trampelpfad' }, paths: [[CAR_UV[0] - 300, CAR_UV[1], CAR_UV[0] + 300, CAR_UV[1]]] });
   streets.push({ type: 2, props: { kind: 'rail', rail: true }, paths: [[0, 2440, 1365, 2500, 2730, 2380, E, 2440]] });
   streets.push({ type: 2, props: { kind: 'footway' }, paths: [[600, 620, 900, 900, 1400, 760]] });
   const T = pb();
@@ -353,6 +369,8 @@ function fakeTile() {
   T.msg(3, mvtLayer('street_polygons', [{ type: 3, props: { kind: 'pedestrian' }, paths: [rect(2100, 1860, 180, 150)] }]));
   T.msg(3, mvtLayer('buildings', houses));
   T.msg(3, mvtLayer('streets', streets));
+  T.msg(3, mvtLayer('street_labels', labels));
+  T.msg(3, mvtLayer('addresses', doors));
   T.msg(3, mvtLayer('place_labels', [{ type: 2, props: { kind: 'village' }, paths: [[10, 10, 20, 20]] }]));   // a layer the card does not read
   return new Uint8Array(T.a);
 }
@@ -429,7 +447,9 @@ card.setConfig({ car_model: MODEL, color: q.get('color') || 'pearl_white', inter
   ...(q.get('cfglang') ? { language: q.get('cfglang') } : {}), ...(q.get('nomenu') ? { menu: [], shortcuts: [] } : {}), ...(q.get('fps') ? { fps: +q.get('fps') } : {}),
   ...(q.get('plate') ? { plate: q.get('plate'), plate_country: q.get('platec') || '' } : {}),   // ?plate=GF%20T%202026E&platec=D
   // mini-map: ?map=0|1 (default: on in read-only mode) · ?mappos=bottom-left · ?mapspan=800 (metres)
+  ...(q.get('tags') ? { tags: q.get('tags') } : {}), ...(q.get('scale') ? { scale: +q.get('scale') } : {}),   // ?tags=alerts|always|none, ?scale=1.3
   ...(q.get('notes') ? { release_notes: q.get('notes') === '1' } : {}),   // ?notes=0: the software version is not a link
+  ...(q.get('addr') ? { map_address: q.get('addr') === '1' } : {}), ...(q.get('addrent') ? { entities: { address: q.get('addrent') } } : {}),   // ?addr=0: no address; ?addrent=sensor.x: the address is that entity's state
   ...(q.get('map') ? { map: q.get('map') === '1' } : {}), ...(q.get('mappos') ? { map_position: q.get('mappos') } : {}), ...(q.get('mapspan') ? { map_span: +q.get('mapspan') } : {}) });
 // for tests: change a state (and its attributes) as Home Assistant would, e.g. __set('device_tracker.car_model_y_standort', null, { latitude: 50.001 })
 window.__set = (id, state, attrs) => { const cur = states[id]; if (!cur) return false; states[id] = { ...cur, state: state == null ? cur.state : state, attributes: { ...cur.attributes, ...(attrs || {}) } }; push(); return true; };

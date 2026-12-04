@@ -8,7 +8,7 @@ import { INFO_SECTIONS, INFO_TITLES, infoHtml } from './info.js';
 import { ChargeStats } from './stats.js';
 import { MiniMap } from './minimap.js';
 
-export const VERSION = '1.6.0-ro.2';
+export const VERSION = '1.6.0-ro.3';
 // Fork of Garage for Tesla (Diogo Pires, MIT): its own element name, so both cards can be installed side by side
 const TAG = 'garage-for-tesla-ro-card';
 const modelInfo = key => MODELS[key] || MODELS[DEFAULT_MODEL];
@@ -83,7 +83,7 @@ class GarageForTeslaCard extends HTMLElement {
         <section class="stage">
           <div class="mmap"><canvas aria-hidden="true"></canvas><span class="mosm">© OpenStreetMap</span></div>
           <canvas aria-label="3D"></canvas>
-          <span class="mdot"></span>
+          <span class="mdot"></span><span class="maddr"></span>
           <div class="loading">…</div>
           <header class="hdr">
             <div class="name"></div>
@@ -109,7 +109,7 @@ class GarageForTeslaCard extends HTMLElement {
     const $ = s => sr.querySelector(s);
     // the mini-map lies in front of the stage's background and behind the 3D canvas (which is transparent): the car stands on top of it
     this._mini = new MiniMap($('.mmap canvas'));
-    this.$ = { root: $('.root'), stage: $('.stage'), canvas: $('.stage > canvas'), mmap: $('.mmap'), mdot: $('.mdot'), loading: $('.loading'), name: $('.name'), batt: $('.batt'), fill: $('.fill'), pct: $('.pct'), rng: $('.rng'),
+    this.$ = { root: $('.root'), stage: $('.stage'), canvas: $('.stage > canvas'), mmap: $('.mmap'), mdot: $('.mdot'), maddr: $('.maddr'), loading: $('.loading'), name: $('.name'), batt: $('.batt'), fill: $('.fill'), pct: $('.pct'), rng: $('.rng'),
       status: $('.status'), temps: $('.temps'), alerts: $('.alerts'), tags: $('.tags'), odo: $('.odo'), shortcuts: $('.shortcuts'), tyres: $('.tyres'), menu: $('.menu'),
       scrim: $('.scrim'), toast: $('.toast'), foot: $('.foot'), scredit: $('.scredit'), info: $('.info'), hdr: $('.hdr') };
     this.$.scrim.querySelector('.no').onclick = () => this._closeConfirm(false);
@@ -158,6 +158,7 @@ class GarageForTeslaCard extends HTMLElement {
     const side = info && !narrow && (c.info_position === 'side' || (c.info_position !== 'bottom' && w >= 1100));
     const strip = info && !side, float = strip && !narrow;   // on phones the strip sits below the stage instead of over it
     r.classList.toggle('narrow', narrow); if (!narrow) r.classList.remove('menu-open');
+    if (narrow !== this._narrow) { this._narrow = narrow; if (this._infoOn && this._hass) this._renderInfo(); }   // a few rows are worded shorter on a phone
     r.classList.toggle('has-info', info); r.classList.toggle('info-side', side); r.classList.toggle('info-strip', strip);
     if (info) {
       const cols = side ? (n > 2 ? 2 : 1) : Math.min(narrow ? 2 : 4, n);
@@ -168,13 +169,22 @@ class GarageForTeslaCard extends HTMLElement {
     }
     if (c.height) r.style.setProperty('--gft-h', c.height);
     else if (narrow) r.style.setProperty('--gft-fit', this._fitHeight() || '');
+    // Big screens (a Full HD tablet showing the card on all of its 1920 px): the header, the labels on the car and the info
+    // panel grow with the card instead of staying as small as on a phone. scale: a number sets the factor by hand.
+    const ro = this._readonly(), auto = ro && side ? Math.max(1, Math.min(w / 1280, r.clientHeight / 720, 1.6)) : 1;
+    const ui = this._ui = +c.scale > 0 ? Math.max(.7, Math.min(2, +c.scale)) : Math.round(auto * 100) / 100;
+    r.style.setProperty('--ui', ui);
+    // tags: always | alerts (only what is open, unlocked, plugged in) | none. Read-only on a phone: alerts, the panel below has the rest.
+    const tg = ro ? c.tags : null;
+    this._quietTags = tg === 'alerts' || (ro && narrow && tg !== 'always');
+    this.$.tags.style.display = tg === 'none' ? 'none' : '';
     const ih = float ? this.$.info.offsetHeight + 12 : 0;
     r.style.setProperty('--info-h', ih + 'px');
     for (const x of this._tagEls || []) x.el.style.setProperty('--h', (strip ? x.hc : x.h) + 'px');   // less room above the car: shorter stems
-    const right = narrow ? 0 : side ? this.$.info.offsetWidth + 16 : info || this._noMenu ? 0 : this.$.menu.offsetWidth + 16;   // what the panel or the menu covers on the right
+    const right = narrow ? 0 : side ? this.$.info.offsetWidth * ui + 16 : info || this._noMenu ? 0 : this.$.menu.offsetWidth + 16;   // what the panel or the menu covers on the right
     if (this._scene) {
       const hd = this.$.hdr;
-      const top = narrow ? hd.offsetHeight + 40 : float ? Math.round(hd.offsetHeight * .45) : 0;
+      const top = narrow ? hd.offsetHeight + (this._quietTags || tg === 'none' ? 14 : 40) : float ? Math.round(hd.offsetHeight * .45) : 0;
       this._scene.setInsets(this.$.foot.offsetHeight + 8 + ih, top, narrow, right, float ? { w: .88, h: .72 } : null);
     }
     this._placeMap(side, ih, right);
@@ -188,26 +198,29 @@ class GarageForTeslaCard extends HTMLElement {
   // With the info panel beside the car and room under it, "bottom-right" is that free corner under the panel.
   _placeMap(side, ih, covered) {
     const st = this.$.stage, sw = st.clientWidth, sh = st.clientHeight, el = this.$.mmap, pos = String(this._config.map_position || 'bottom-right');
-    if (!this._mapOn() || sw < 200 || sh < 200) { this._mapBox = null; this._mini.clear(); el.classList.remove('on'); this.$.mdot.classList.remove('on'); return; }
+    if (!this._mapOn() || sw < 200 || sh < 200) { this._mapBox = null; this._mini.clear(); el.classList.remove('on'); this.$.mdot.classList.remove('on'); this.$.maddr.classList.remove('on'); return; }
     const right = pos.includes('right'), bottom = pos.includes('bottom'), p = this.$.info;
-    const pw = covered || 0, under = side ? sh - (p.offsetTop + p.offsetHeight) : 0;
+    const ui = this._ui || 1, pw = covered || 0, under = side ? sh - (p.offsetTop + p.offsetHeight * ui) : 0;
     const fh = bottom && !this.$.foot.classList.contains('empty') ? this.$.foot.offsetHeight : 0;   // shortcuts and tyre pressures stay clear
     let b;
     if (side && right && bottom && under >= 120) {
       // under the panel: as wide as the panel and running out to the left; the car is in the middle of the free corner
       const w = Math.min(sw, pw + 170), h = Math.min(sh, under + 70);
-      b = { x: sw - w, y: sh - h, w, h, ax: (w - pw / 2 - 8) / w, ay: (h - under / 2) / h, rx: .62, ry: .8 };
+      b = { x: sw - w, y: sh - h, w, h, ax: (w - pw / 2 - 8) / w, ay: (h - under / 2) / h, rx: .62, ry: .8, ext: 0 };
     } else {
       // in the corner of the free stage: strongest near the corner, fading towards the car. Over a strip of info the picture
       // runs on a little behind its glass, so it does not end in a hard line above it.
       const free = sw - (right ? pw : 0), s = Math.round(Math.min(300, Math.max(150, free * .44), (sh - ih - fh) * .7));
       const ext = bottom && !fh ? Math.min(ih, 70) : 0, h = s + ext;
-      b = { x: right ? sw - pw - s : 0, y: bottom ? sh - ih - fh - s : 0, w: s, h, ax: right ? .68 : .32, ay: (bottom ? .72 : .3) * s / h, rx: .72, ry: .72 * s / h };
+      b = { x: right ? sw - pw - s : 0, y: bottom ? sh - ih - fh - s : 0, w: s, h, ax: right ? .68 : .32, ay: (bottom ? .72 : .3) * s / h, rx: .72, ry: .72 * s / h, ext };
     }
     this._mapBox = b;
     el.style.left = b.x + 'px'; el.style.top = b.y + 'px'; el.style.width = b.w + 'px'; el.style.height = b.h + 'px';
-    const osm = el.querySelector('.mosm');
-    osm.style.left = right ? '' : '10px'; osm.style.right = right ? '10px' : ''; osm.style.top = bottom ? '' : '6px'; osm.style.bottom = bottom ? '6px' : '';
+    // in the corner of what one sees of the picture: the address, and under it (over it at the top) "© OpenStreetMap"
+    const osm = el.querySelector('.mosm'), ad = this.$.maddr, edge = (b.ext || 0) + 6;
+    osm.style.left = right ? '' : '10px'; osm.style.right = right ? '10px' : ''; osm.style.top = bottom ? '' : '6px'; osm.style.bottom = bottom ? edge + 'px' : '';
+    ad.style.left = right ? '' : (b.x + 10) + 'px'; ad.style.right = right ? (sw - b.x - b.w + 10) + 'px' : ''; ad.style.textAlign = right ? 'right' : 'left';
+    ad.style.top = bottom ? '' : (b.y + 6 + Math.round(14 * ui)) + 'px'; ad.style.bottom = bottom ? (sh - b.y - b.h + edge + Math.round(14 * ui)) + 'px' : ''; ad.style.maxWidth = Math.max(120, b.w - 20) + 'px';
     this.$.mdot.style.left = (b.x + b.ax * b.w) + 'px'; this.$.mdot.style.top = (b.y + b.ay * b.h) + 'px';
     this._renderMap();
   }
@@ -218,7 +231,16 @@ class GarageForTeslaCard extends HTMLElement {
     const sh = this._ok('shift'), driving = !!sh && /^[drn]$/i.test(sh.state);
     const span = +this._config.map_span > 0 ? +this._config.map_span : driving ? 1500 : 400;   // parked: the street; driving: the neighbourhood
     const dark = this._dark() || this.$.stage.classList.contains('vivid');   // a strong paint colours the stage even in the light theme: light ink there too
-    this._mini.update(h, { lat, lon, span, dark, w: b.w, h: b.h, ax: b.ax, ay: b.ay, rx: b.rx, ry: b.ry }, on => { this.$.mmap.classList.toggle('on', on); this.$.mdot.classList.toggle('on', on); });
+    this._mini.update(h, { lat, lon, span, dark, w: b.w, h: b.h, ax: b.ax, ay: b.ay, rx: b.rx, ry: b.ry, driving, numberFirst: lang(h, this._config.language) === 'en' }, on => { this.$.mmap.classList.toggle('on', on); this.$.mdot.classList.toggle('on', on); this._mapAddr(); });
+    this._mapAddr();
+  }
+  // The address in the corner of the map (map_address: false = none). It is worked out from the map tiles (MiniMap);
+  // with entities: { address: sensor.… } it is the state of that entity instead, for those who have a geocoded sensor.
+  _mapAddr() {
+    const el = this.$.maddr, own = this._ok('address');
+    const text = this._config.map_address === false || !this._mapBox || !this._mini.shown ? '' : own ? String(own.state) : this._mini.address;
+    if (el.textContent !== text) el.textContent = text;
+    el.classList.toggle('on', !!text);
   }
   // nothing to control (no menu entries): the menu and its button go away and the car is centred in the whole card
   _setNoMenu(none) {
@@ -313,7 +335,8 @@ class GarageForTeslaCard extends HTMLElement {
     if (rebuilt) { this._structKey = sk; this._buildMenu(); this._buildShortcuts(); this._buildTags(); this._buildInfo(); }
     this._renderHeader();
     const footChanged = this._renderFoot();
-    this._rows.forEach(r => r.update()); this._scs.forEach(s => s.update()); this._tagEls.forEach(x => x.update());
+    this._rows.forEach(r => r.update()); this._scs.forEach(s => s.update());
+    this._tagEls.forEach(x => { x.update(); const p = x.el.querySelector('.pill'); x.pw = p ? p.offsetWidth * (this._ui || 1) : 0; });   // pw: how wide the label is on screen
     const infoChanged = this._renderInfo();
     if (rebuilt || footChanged || infoChanged) this._layout(); else this._renderMap();
     this._syncScene();
@@ -538,11 +561,16 @@ class GarageForTeslaCard extends HTMLElement {
   }
   _placeTags() {
     if (!this._tagEls || !this._scene) return;
+    const quiet = this._quietTags, W = this.$.stage.clientWidth;
     for (const x of this._tagEls) {
       const p = this._scene.project(x.anchor);
       if (!p) { x.el.classList.add('hide'); continue; }
-      x.el.classList.toggle('hide', !p.visible);
+      // quiet: only what needs a look (open, unlocked, plugged in, charging); the rest is in the info panel anyway
+      x.el.classList.toggle('hide', !p.visible || (quiet && !/(^| )(warn|charging|plugged)( |$)/.test(x.el.className)));
       x.el.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`;
+      // a label never leaves the card: near an edge it slides sideways over its stem
+      const half = (x.pw || 0) / 2, dx = half ? Math.round(Math.max(8 + half - p.x, Math.min(0, W - 8 - half - p.x))) : 0;
+      if (dx !== x.dx) { x.dx = dx; x.el.style.setProperty('--dx', dx + 'px'); }
     }
   }
 

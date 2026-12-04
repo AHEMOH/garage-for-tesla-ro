@@ -54,6 +54,7 @@ LOOK = """() => {
     cut: [...sr.querySelectorAll('.ir .k, .ir .v, .isum span')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent),
     pillsOut: [...sr.querySelectorAll('.tag:not(.hide) .pill')].map(e => e.getBoundingClientRect()).filter(b => b.top < 0 || b.left < 0 || b.right > r.clientWidth).length,
     camOff: (S => +S.camera.position.distanceTo(S.HOME.target.clone().addScaledVector(S.HOME.dir, S._homeDist())).toFixed(3))(c._scene),
+    ui: +r.style.getPropertyValue('--ui'), tagsShown: getComputedStyle(sr.querySelector('.tags')).display === 'none' ? [] : [...sr.querySelectorAll('.tag:not(.hide) b')].map(b => b.textContent),
     cols: r.style.getPropertyValue('--info-cols'), right: c._scene.rightInset, bottom: c._scene.bottomInset, status: sr.querySelector('.status').textContent,
     infoBox: (b => ({ x: b.x, y: b.y, w: b.width, h: b.height }))(sr.querySelector('.info').getBoundingClientRect()), rootH: r.clientHeight, rootW: r.clientWidth };
 }"""
@@ -190,10 +191,43 @@ async def main(out):
         pg = await page(RO.replace('&h=640px', ''), 400, 800)
         v = await pg.evaluate(LOOK)
         check('phone: two columns below the stage', 'narrow' in v['cls'] and 'info-strip' in v['cls'] and v['cols'] == '2', (v['cls'], v['cols']))
+        check('phone, all shut: no labels on the car (the panel has it all), nothing cut off', v['tagsShown'] == [] and not v['cut'], (v['tagsShown'], v['cut']))
+        check('phone: the consumption row is worded to fit', any(x.startswith('Je 100 km=≈ ') for x in v['secs']['charging']), v['secs']['charging'])
         # in Home Assistant the card grows with the strip; the test page has a fixed height, so let it grow here too
         await pg.evaluate("() => { for (const e of [document.documentElement, document.body, document.getElementById('app')]) e.style.height = 'auto'; }")
         await pg.wait_for_timeout(600)
         await pg.screenshot(path=os.path.join(out, 'ro_400_phone.png'), full_page=True, timeout=180000); await pg.close()
+        pg = await page(RO.replace('&h=640px', '') + '&frunk=1&lock=unlocked', 390, 760, wait=4500)
+        v = await pg.evaluate(LOOK)
+        check('phone, something open: just those labels, inside the card', v['tagsShown'] == ['Schloss', 'Frunk'] and v['pillsOut'] == 0, (v['tagsShown'], v['pillsOut']))
+        await pg.close()
+        pg = await page(RO.replace('&h=640px', '') + '&tags=always', 390, 760, wait=4500)
+        v = await pg.evaluate(LOOK)
+        check('phone, tags: always: all four labels, and none leaves the card', len(v['tagsShown']) == 4 and v['pillsOut'] == 0, (v['tagsShown'], v['pillsOut']))
+        await pg.close()
+        pg = await page(RO + '&tags=alerts&door=1', 800, 640, wait=3500)
+        v = await pg.evaluate(LOOK)
+        check('tags: alerts on a tablet: nothing while lock, lids and port are as they should be', v['tagsShown'] == [], v['tagsShown'])
+        await pg.close()
+        pg = await page(RO + '&tags=none&frunk=1', 800, 640, wait=3500)
+        check('tags: none: no labels at all', (await pg.evaluate(LOOK))['tagsShown'] == [])
+        await pg.close()
+        # a Full HD screen at 100 %: texts and labels grow with the card
+        pg = await page(RO.replace('&h=640px', ''), 1920, 1024, wait=4500)
+        v = await pg.evaluate(LOOK)
+        check('1920 x 1024: header, labels and panel are scaled up (about 1.4), the panel fits and nothing is cut off', 1.35 <= v['ui'] <= 1.5 and v['infoBox']['w'] > 600 and v['infoBox']['x'] + v['infoBox']['w'] <= v['rootW'] and v['infoBox']['y'] + v['infoBox']['h'] <= v['rootH'] and not v['cut'] and v['pillsOut'] == 0, (v['ui'], v['infoBox'], v['cut']))
+        check('1920 x 1024: the car keeps clear of the bigger panel', v['right'] > 600, v['right'])
+        await shot(pg, 'ro_1920x1024_parked'); await pg.close()
+        pg = await page(RO.replace('&h=640px', ''), 1280, 744, wait=3500)
+        check('1280 x 744: no scaling', (await pg.evaluate(LOOK))['ui'] == 1)
+        await pg.close()
+        pg = await page(RO.replace('&h=640px', '') + '&scale=1.3', 1280, 744, wait=3500)
+        v = await pg.evaluate(LOOK)
+        check('scale: 1.3 sets the factor by hand', v['ui'] == 1.3 and 560 < v['infoBox']['w'] < 600, (v['ui'], v['infoBox']))
+        await pg.close()
+        pg = await page(DE.replace('&h=640px', ''), 1920, 1024, wait=3500)
+        check('no scaling outside read-only mode', (await pg.evaluate(LOOK))['ui'] == 1)
+        await pg.close()
         pg = await page(RO.replace('theme=dark', 'theme=light') + '&door=1', 800, 640); await shot(pg, 'ro_800x640_light_open'); await pg.close()
         pg = await page(RO + '&info=security,charging', 800, 640)
         v = await pg.evaluate(LOOK)
@@ -214,6 +248,10 @@ async def main(out):
         PARTS = """() => { const G = window.__card._scene.G, deg = r => Math.round(r * 180 / Math.PI);
           return { parts: Object.fromEntries((G.parts || []).map(p => [p.key, deg(p.pivot.rotation[p.axis])])), pieces: Object.fromEntries((G.parts || []).map(p => [p.key, p.pivot.children.length])),
             plates: (G.plates || []).map(m => m.visible), covers: (G.covers || []).length, zoom: +(window.__card._scene._openK || 0).toFixed(2),
+            // the wheel cover: one shared relief with its normal map, 0.72 of the tyre across; the lettering on the tailgate's strip
+            cover: (c => c ? { geo: (G.covers || []).every(x => x.children[0].geometry === c.children[0].geometry), maps: !!(c.children[0].material.normalMap && c.children[0].material.map), share: +(c.userData.gft.cr / c.userData.gft.tyreR).toFixed(2),
+              mm: (p => { let top = -9; for (let i = 0; i < p.count; i++) top = Math.max(top, p.getZ(i)); return [p.getZ(0), top, p.getZ(p.count - 1)].map(z => Math.round(z * 264.5)); })(c.children[0].geometry.attributes.position) } : null)((G.covers || [])[0]),
+            letters: G.rearText ? { on: G.rearText.visible, parent: G.rearText.parent.name, w: +G.rearText.geometry.parameters.width.toFixed(2) } : null,
             light: G.courtesy ? +G.courtesy.intensity.toFixed(1) : -1, tub: !!G.tub,
             // is anything of the interior still standing in the driver's door opening? (the inner door panel used to: "a wall")
             wall: (G.mats.black_base || []).filter(m => m.visible && !/^hinge_/.test(m.parent.name)).reduce((n, m) => { const F = m.userData.gftIsl && m.userData.gftIsl.F, ix = m.geometry.index; if (!F || !ix) return n;
@@ -232,6 +270,9 @@ async def main(out):
           const a = pic('GF T 2026E', 'D'), b = pic('gf-t2026e', 'D'), c = pic('GF T 2026E', ''); S.setPlate('GF T 2026E', 'D'); return [a === b, a !== c]; }""")
         check('plate typed as "gf-t2026e" gives the same plate; without a country there is no EU band', same == [True, True], same)
         check('Standard trim: four wheel covers, no spokes, no light bar', v['covers'] == 4 and not v['spokes'] and v['bar'] == 1, v)
+        check('the four covers are one relief with its two pictures, 0.72 of the tyre across', v['cover'] and v['cover']['geo'] and v['cover']['maps'] and v['cover']['share'] == .72, v['cover'])
+        check('cover: the cap lies 3 mm under the top of the dome, the edge 13 mm (heights over the edge: 10, 13, 0)', v['cover'] and v['cover']['mm'] == [10, 13, 0], v['cover'])
+        check('Standard trim: lettering on the strip of the tailgate, about 0.3 m wide, hung on the tailgate', v['letters'] and v['letters']['on'] and v['letters']['parent'] == 'hinge_trunk' and .25 <= v['letters']['w'] <= .36, v['letters'])
         check('still no service call', await pg.evaluate('() => window.__calls.length') == 0)
         await pg.close()
         pg = await page(RO, wait=4000)
@@ -240,7 +281,7 @@ async def main(out):
         await pg.close()
         pg = await page(RO.replace('modely_standard', 'modely_juniper').replace('&plate=GF%20T%202026E&platec=D', '') + '&trunk=1&doors=1', wait=4000)
         v = await pg.evaluate(PARTS)
-        check('Model Y (2025+): tailgate and three doors open, no plate, own wheels', v['parts'] == {'frunk': 0, 'trunk': -62, 'df': 0, 'dr': -58, 'pf': 58, 'pr': 58} and v['plates'] == [False, False] and v['covers'] == 0 and v['spokes'], v)
+        check('Model Y (2025+): tailgate and three doors open, no plate, own wheels, its own lettering', v['parts'] == {'frunk': 0, 'trunk': -62, 'df': 0, 'dr': -58, 'pf': 58, 'pr': 58} and v['plates'] == [False, False] and v['covers'] == 0 and v['spokes'] and v['letters'] is None, v)
         await pg.close()
         pg = await page('theme=dark&lang=en&door=1&frunk=1&plate=AB%20123', 1280, 800, wait=4000)
         v = await pg.evaluate(PARTS)
@@ -270,6 +311,7 @@ async def main(out):
           return { on: el.classList.contains('on'), dotOn: c.$.mdot.classList.contains('on'), opacity: +getComputedStyle(el).opacity, box: c._mapBox, rect: R(el), draws: m.draws, share: d.length ? ink / (d.length / 4) : 0,
             corners: d.length ? [a(0, 0), a(cv.width - 1, 0), a(0, cv.height - 1)] : [], centre: d.length && c._mapBox ? a(c._mapBox.ax * (cv.width - 1), c._mapBox.ay * (cv.height - 1)) : -1,
             dot: [(dot[0] + dot[2]) / 2, (dot[1] + dot[3]) / 2], info: R(c.$.info), hdr: R(c.$.hdr), stage: R(c.$.stage), menu: R(c.$.menu), foot: R(c.$.foot), osm: osm.textContent, osmBox: R(osm), fetch: window.__fetch.slice(),
+            addr: c.$.maddr.classList.contains('on') ? c.$.maddr.textContent : '', addrBox: R(c.$.maddr), want: window.__addr,
             credit: (c.shadowRoot.querySelector('.info .credit') || c.shadowRoot.querySelector('.scredit')).textContent, behind: !!(el.compareDocumentPosition(c.$.canvas) & Node.DOCUMENT_POSITION_FOLLOWING),
             gl: c._scene && !c._scene.failed && c.$.canvas === c._scene.renderer.domElement }; }"""
         TILE = re.compile(r'^/api/map_tiles/vector/14/\d+/\d+\.mvt$')
@@ -283,6 +325,9 @@ async def main(out):
         check('bottom right of the free stage: the marker above the strip, the picture inside the stage', m['rect'][2] == m['stage'][2] and m['rect'][3] <= m['stage'][3] and m['rect'][0] > m['stage'][2] / 2 and m['dot'][1] < m['info'][1] - 30, (m['rect'], m['dot'], m['info'], m['stage']))
         check('the marker is on free ground: not under the header, not under the panel', inside(m['dot'], m['stage']) and not inside(m['dot'], m['hdr']) and not inside(m['dot'], m['info']), (m['dot'], m['hdr'], m['info']))
         check('"© OpenStreetMap" at the map and in the credit line; the model credit is still there', 'OpenStreetMap' in m['osm'] and 'OpenStreetMap' in m['credit'] and 'CC BY-NC' in m['credit'] and inside(m['osmBox'][:2], m['stage']), (m['osm'], m['credit']))
+        # the address: the house number nearest to the car and the street nearest to that house, although a named footpath runs right under the car
+        check('address in the corner of the map: street and house number', m['addr'] == m['want']['parked'] and m['addr'].endswith(' 7a') and 'Trampelpfad' not in m['addr'], (m['addr'], m['want']))
+        check('the address is inside the stage, above the strip, clear of the marker, with "© OpenStreetMap" under it', inside(m['addrBox'][:2], m['stage']) and m['addrBox'][3] <= m['info'][1] and not inside(m['dot'], m['addrBox']) and m['osmBox'][1] >= m['addrBox'][3] - 2 and m['osmBox'][3] <= m['info'][1], (m['addrBox'], m['osmBox'], m['info'], m['dot']))
         r = await pg.evaluate(POKE)
         check('with the map: still no service call, and only the statistics read on the WebSocket', r['calls'] == 0 and all(t == 'recorder/statistics_during_period' for t in r['ws']) and len(r['ws']) <= 1, r)
         await shot(pg, 'ro_800x640_map')
@@ -292,11 +337,13 @@ async def main(out):
           window.__set(loc, null, { latitude: lat + 0.000004 }); await nap(); out.push(c._mini.draws);                   // half a metre
           window.__set(loc, null, { latitude: lat + 0.0005 }); await nap(); out.push(c._mini.draws);                     // 55 m
           c.setConfig({ ...c._config, theme: 'light' }); await nap(); out.push(c._mini.draws);                           // other theme
-          window.__set(c._ent('shift'), 'd'); await nap(); out.push(c._mini.draws, c._mini.key.split('|')[0]);                // driving: the wider view
+          window.__set(loc, null, { latitude: lat }); await nap();                                                            // back at the house (one more picture)
+          window.__set(c._ent('shift'), 'd'); await nap(); out.push(c._mini.draws, c._mini.key.split('|')[0], c.$.maddr.textContent);   // driving: the wider view, the street without a house number
           window.__set(loc, 'unavailable'); await nap(); out.push(c._mini.draws, c.$.mmap.classList.contains('on'));          // tracker gone: the picture stays
           return out; }""")
-        check('no new picture for the same state or half a metre; a new one after 55 m, for the other theme and for driving', n[:5] == [1, 1, 2, 3, 4] and n[5] == '1500', n)
-        check('a tracker that goes unavailable leaves the last picture', n[6:] == [4, True], n)
+        check('no new picture for the same state or half a metre; a new one after 55 m, for the other theme and for driving', n[:5] == [1, 1, 2, 3, 5] and n[5] == '1500', n)
+        check('driving: the address is the street alone', n[6] == m['want']['driving'], (n[6], m['want']))
+        check('a tracker that goes unavailable leaves the last picture', n[7:] == [5, True], n)
         m = await pg.evaluate(MAP)
         check('driving: still at most nine tiles in all, all from the proxy', len(m['fetch']) <= 9 and all(TILE.match(u) for u in m['fetch']), m['fetch'])
         check('no service call from any of it', await pg.evaluate('() => window.__calls.length') == 0)
@@ -330,11 +377,23 @@ async def main(out):
         pg = await page(RO + '&map=1&mapfail=1', wait=3000)
         n = await pg.evaluate("async () => { for (let i = 0; i < 10; i++) window.__set(window.__card._ent('location')); await new Promise(r => setTimeout(r, 500)); return window.__fetch.length; }")
         m = await pg.evaluate(MAP)
-        check('no map tiles in Home Assistant: no map, no marker, one request and never another', not m['on'] and not m['dotOn'] and n == 1, (m['on'], n))
+        check('no map tiles in Home Assistant: no map, no marker, no address, one request and never another', not m['on'] and not m['dotOn'] and m['addr'] == '' and n == 1, (m['on'], m['addr'], n))
         await pg.close()
         pg = await page(RO + '&map=1&nogps=1', wait=3000)
         m = await pg.evaluate(MAP)
-        check('no coordinates: no map and no request', not m['on'] and not m['dotOn'] and m['fetch'] == [], (m['on'], m['fetch']))
+        check('no coordinates: no map, no address and no request', not m['on'] and not m['dotOn'] and m['addr'] == '' and m['fetch'] == [], (m['on'], m['fetch']))
+        await pg.close()
+        pg = await page(RO + '&map=1&addr=0', wait=3000)
+        m = await pg.evaluate(MAP)
+        check('map_address: false: the map without the address', m['on'] and m['addr'] == '', m['addr'])
+        await pg.close()
+        pg = await page(RO.replace('cfglang=de', 'cfglang=en') + '&map=1', wait=3000)
+        m = await pg.evaluate(MAP)
+        check('English: the house number comes first', m['addr'] == m['want']['parkedEn'], (m['addr'], m['want']))
+        await pg.close()
+        pg = await page(RO + '&map=1&addrent=device_tracker.car_model_y_standort', wait=3000)
+        m = await pg.evaluate(MAP)
+        check('entities.address: the address is the state of that entity', m['addr'] == 'home', m['addr'])
         await pg.close()
         pg = await page(DE + '&map=1', 1280, 800, wait=4000)
         m = await pg.evaluate(MAP)
