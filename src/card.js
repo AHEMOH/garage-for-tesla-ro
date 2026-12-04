@@ -178,9 +178,11 @@ class GarageForTeslaCard extends HTMLElement {
   _ok(key) { const s = this._st(key); return s && !BAD.has(s.state) ? s : null; }
   _num(key) { const s = this._ok(key); const n = s ? parseFloat(s.state) : NaN; return isNaN(n) ? null : n; }
   _unit(key) { const s = this._st(key); return (s && s.attributes.unit_of_measurement) || ''; }
-  _fmt(n, d = 0) { try { return new Intl.NumberFormat(this._hass.locale && this._hass.locale.language || 'en', { minimumFractionDigits: d, maximumFractionDigits: d }).format(n); } catch (e) { return n.toFixed(d); } }
+  // language option (en, de, pt): texts and number format; without it the card follows Home Assistant
+  _locale() { const l = this._config.language; return l && l !== 'auto' ? l : (this._hass.locale && this._hass.locale.language) || 'en'; }
+  _fmt(n, d = 0) { try { return new Intl.NumberFormat(this._locale(), { minimumFractionDigits: d, maximumFractionDigits: d }).format(n); } catch (e) { return n.toFixed(d); } }
   _fs(stateObj) { try { return this._hass.formatEntityState ? this._hass.formatEntityState(stateObj) : stateObj.state; } catch (e) { return stateObj.state; } }
-  _t(k) { return t(this._hass, k); }
+  _t(k) { return t(this._hass, k, this._config.language); }
   _dark() {
     const th = this._config.theme;
     if (th === 'dark') return true; if (th === 'light') return false;
@@ -213,7 +215,7 @@ class GarageForTeslaCard extends HTMLElement {
       return;
     }
     // reconstrói menu/atalhos só quando muda a estrutura
-    const sk = JSON.stringify([this._device, this._map, c.menu, c.shortcuts, c.entities, lang(h), !!c.readonly]);
+    const sk = JSON.stringify([this._device, this._map, c.menu, c.shortcuts, c.entities, lang(h, c.language), !!c.readonly]);
     if (sk !== this._structKey) { this._structKey = sk; this._buildMenu(); this._buildShortcuts(); this._buildTags(); this._layout(); }
     this._renderHeader(); this._renderFoot();
     this._rows.forEach(r => r.update()); this._scs.forEach(s => s.update()); this._tagEls.forEach(x => x.update());
