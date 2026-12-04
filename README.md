@@ -13,9 +13,10 @@ A fork of [Garage for Tesla](https://github.com/diogopires21-alt/garage-for-tesl
 - **Tags show the state**: a closed frunk says "Closed", not "Open" (the action). Open is orange.
 - **The empty menu disappears**: with nothing to control there is no empty "Controls" panel and no menu button, and the car is centred in the whole card.
 - **Doors, frunk and tailgate really open** on the Model Y (2025+) models: an open door swings out on its hinge with its window, handle, mirror and inner panel, the hood and the tailgate lift, and the camera backs off a little so everything stays in the picture. A courtesy light comes on inside, so you look into the cabin, the cargo area and the front trunk (with its tub) instead of into a black hole. The orange pulse stays on the open part.
-- **Model Y Standard (2026)** as its own `car_model`: no light bar across the front, a plain tailgate with a narrow black strip between the tail lamps, 18" wheels with the black "Aperture" covers (seven slanted spokes, seven-sided hub).
+- **Model Y Standard (2026)** as its own `car_model`: no light bar across the front, a plain tailgate with a narrow black strip between the tail lamps that carries the lettering, 18" wheels with the black "Aperture" covers (a domed disc with seven spokes let into it, a seven-sided cap, the opening for the valve).
 - **Licence plate**: `plate: "GF T 2026E"` writes your plate on the front and the rear plate of the Model Y models; `plate_country: D` adds the blue EU band.
-- **Mini-map** (`map: true`): a faint street plan of where the car is, in a corner of the card behind the car, in the light or the dark look of the card. It is drawn by the card from the map data Home Assistant itself serves, see [Mini-map](#mini-map).
+- **Mini-map** (`map: true`): a faint street plan of where the car is, in a corner of the card behind the car, in the light or the dark look of the card, with the address (street and house number) in the corner. It is drawn by the card from the map data Home Assistant itself serves, see [Mini-map](#mini-map).
+- **Fits the screen it is on**: on a big screen (a Full HD tablet showing the card at 1920 px) the header, the labels on the car and the info panel grow with the card; on a phone the labels on the car appear only for what is open, unlocked or plugged in, and no label leaves the card. `scale` and `tags` set both by hand.
 - **Release notes**: in the info panel the software version is a link to the release notes of exactly that version.
 - **`language`**: `en`, `de` or `pt`, independent of the Home Assistant profile language.
 - **`fps`**: optional frame limit for tablets that show the card all day.
@@ -66,6 +67,7 @@ The **software version** (and the version of a waiting update) is a link: a tap 
 map: true
 map_position: bottom-right   # bottom-right (default), bottom-left, top-right, top-left
 map_span: 400                # optional: metres shown across 300 px; default 400 while parked, 1500 while driving
+map_address: true            # the address in the corner of the map; false = none
 ```
 
 | Under the info panel (wide card) | Beside the car (narrower card, light theme) |
@@ -75,9 +77,21 @@ map_span: 400                # optional: metres shown across 300 px; default 400
 A schematic street plan without labels: streets by importance, railways, water, green areas and, in the close view, buildings; a blue dot for the car. It lies behind the car and fades out towards it. With the info panel beside the car, "bottom right" is the free corner under the panel.
 
 - **Where the data comes from:** OpenStreetMap vector tiles from Home Assistant's own map tile service (`/api/map_tiles/…`, **Home Assistant 2026.11 or newer**). The card asks only your Home Assistant, with the session the dashboard already has: the few small tiles around the car (one to four while parked), and new ones only when the car has moved out of them. No map service is contacted by the card and no API key is needed. On an older Home Assistant there is simply no map.
+- **The address** ("Parkstraße 7a", while driving the street alone) is worked out from the same tiles, without a geocoding service. The tiles carry house numbers as points and street names along the streets, but not which street a number belongs to. So the card takes the house number nearest to the car (within 40 m) and the named street nearest to that house. That is a good guess, not a land register: at a corner, or with the last position from in front of an underground car park, it can be the neighbour's. If you have a sensor with the real address, give it to the card and it shows that instead: `entities: { address: sensor.my_car_address }`.
 - **The car is not involved:** the position is the one the `location` device tracker already has. Nothing is called, nothing wakes the car.
-- **Off by default**, because the map shows where the car is, which usually means where you live. Think of it before you post a screenshot.
+- **Off by default**, because the map and the address show where the car is, which usually means where you live. Think of it before you post a screenshot.
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [ODbL](https://opendatacommons.org/licenses/odbl/).
+
+### Big screens and phones
+
+| Full HD (1920 px): header, labels and panel grow with the card | Phone: labels on the car only for what needs a look |
+|---|---|
+| ![Full HD](docs/fullhd.png) | ![Phone](docs/phone.png) |
+
+The card takes the whole height it is given; in a **Panel** view that is the whole screen. In read-only mode it then adapts by itself:
+
+- wider than 1280 px (and with the panel beside the car): header, labels on the car, info panel and the address are scaled up, up to 1.6 times. `scale: 1.3` sets the factor by hand, `scale: 1` switches it off;
+- narrower than 640 px: the info panel goes below the car in two columns, and the labels on the car are shown only for what is open, unlocked or plugged in (`tags: always` shows all of them, `tags: alerts` gives the quiet look on every screen, `tags: none` removes them).
 
 ![Garage for Tesla](docs/preview-dark.png)
 
@@ -175,9 +189,12 @@ readonly: false                      # true: display only, see "Read-only mode" 
 info: [security, charging, climate, vehicle]   # read-only: sections of the info panel; false = no panel
 info_position: auto                  # read-only: auto, side, bottom
 release_notes: true                  # read-only: the software version links to its release notes; false = plain text
+tags: auto                           # read-only: labels on the car: auto (all; on a phone only what is open, unlocked or plugged in), always, alerts, none
+scale: 1.2                           # read-only, optional: size of header, labels and info panel (default: grows by itself on screens wider than 1280 px)
 map: false                           # true: mini-map of where the car is (Home Assistant 2026.11+), see "Mini-map" above
 map_position: bottom-right           # bottom-right, bottom-left, top-right, top-left
 map_span: 400                        # optional: metres across 300 px (default: 400 parked, 1500 driving)
+map_address: true                    # the address in the corner of the mini-map; false = none
 language: de                         # optional: en, de, pt (default: the Home Assistant language)
 fps: 30                              # optional: frame limit while the car is not being turned (default: no limit)
 entities:                            # optional overrides
@@ -249,7 +266,7 @@ The card is [Garage for Tesla](https://github.com/diogopires21-alt/garage-for-te
 - Model 3 (2024+): ["2024 Tesla Model 3"](https://sketchfab.com/3d-models/2024-tesla-model-3-fd22be415215453693d67e33aa7812d0) by **RBLXSupercars**, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Model 3 (2017–2023): ["Tesla M3 model"](https://sketchfab.com/3d-models/tesla-m3-model-3a602469d7874d1397efa67182198705) by **wintrez**, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Model Y (2025+): ["2025 Tesla Model Y"](https://sketchfab.com/3d-models/2025-tesla-model-y-619601e7800d418da5922c4fa7833f74) by **BloxBloger**, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). **Non-commercial use only**: you can use it freely at home, but not in anything sold or used commercially.
-- Model Y Standard (2026): the same model by **BloxBloger**, same licence, **modified by this card when it loads**: the light bar between the headlights and the red line between the tail lamps are removed and their lenses repainted, the lettering on the tailgate is hidden, and the wheel spokes are replaced by wheel covers made for this card. For both Model Y (2025+) models the doors, the hood and the tailgate are cut out as separate pieces so they can open. The credit line in the card says "modified".
+- Model Y Standard (2026): the same model by **BloxBloger**, same licence, **modified by this card when it loads**: the light bar between the headlights and the red line between the tail lamps are removed and their lenses repainted, the lettering on the tailgate is hidden and written anew on the black strip, and the wheel spokes are replaced by wheel covers made for this card (their geometry is generated by the card's own code). For both Model Y (2025+) models the doors, the hood and the tailgate are cut out as separate pieces so they can open. The credit line in the card says "modified".
 - Model Y (2020–2024): ["Tesla Model Y 2021"](https://sketchfab.com/3d-models/tesla-model-y-2021-c0a86cac582d4b33aba0fb1b1912d970) by **763468712**, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modified: paint holes and inward-facing panels fixed, glass made see-through, a centre screen added, and the mesh simplified.
 
 Other:
