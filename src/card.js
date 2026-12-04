@@ -356,7 +356,7 @@ class GarageForTeslaCard extends HTMLElement {
       const open = s && s.state === 'open';
       el.querySelector('ha-icon').setAttribute('icon', icon);
       el.querySelector('b').textContent = this._t(label);
-      el.querySelector('small').textContent = open ? this._t('open') : this._t('s_open');
+      el.querySelector('small').textContent = this._t(open ? 'open' : 'closed');   // the state, not the action ("Open" read as "is open")
       el.classList.toggle('warn', open);
     };
     add('frunk', 'frunk', { h: 46, update: cover('frunk', 'frunk', 'mdi:car-select') });
@@ -373,7 +373,7 @@ class GarageForTeslaCard extends HTMLElement {
         b.textContent = (ci.power != null ? this._fmt(ci.power, ci.power < 10 ? 1 : 0) + ' ' + ci.powerU : this._t('charging_s'));
         sm.textContent = '';   // só a potência: o tempo que falta já está no cabeçalho
       } else if (ci.plugged) { b.textContent = this._t(ci.complete ? 'complete' : 'plugged'); sm.textContent = this._t('charge_port'); }
-      else if (this._ent('charge_port')) { const p = this._ok('charge_port'); b.textContent = this._t('charge_port'); sm.textContent = p && p.state === 'open' ? this._t('open') : this._t('s_open'); }
+      else if (this._ent('charge_port')) { const p = this._ok('charge_port'); b.textContent = this._t('charge_port'); sm.textContent = this._t(p && p.state === 'open' ? 'open' : 'closed'); }
       else { const p = this._ok('ro_port'); b.textContent = this._t('charge_port'); sm.textContent = this._t(p && p.state === 'on' ? 'open' : 'closed'); }   // só leitura (TeslaMate): diz como está, não oferece abrir
     } });
   }
