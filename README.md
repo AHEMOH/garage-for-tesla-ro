@@ -41,6 +41,12 @@ What the panel shows:
 
 The time of the last reading is the newest change among the car's sensors. A sleeping car is not asked for fresh values.
 
+| Charging | Something open |
+|---|---|
+| ![Charging at home](docs/readonly-charging.png) | ![Unlocked, door, window and frunk open](docs/readonly-open.png) |
+| **Wide card: panel beside the car** | **Light theme** |
+| ![Wide card](docs/readonly-side.png) | ![Light theme, driver door open](docs/readonly-light.png) |
+
 ![Garage for Tesla](docs/preview-dark.png)
 
 ## What you get
