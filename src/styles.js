@@ -207,5 +207,11 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .root.narrow .foot{grid-template-columns:1fr 1fr;padding:0 20px 18px}
 .root.narrow .shortcuts{grid-column:1 / -1;grid-row:1;gap:8px}
 .root.narrow .sc{width:58px} .root.narrow .sc .c{width:50px;height:50px}
+/* nothing to control: no menu, no menu button; the 3D model credit moves to the bottom edge of the stage */
+.root.no-menu{--menu-w:0px}
+.root.no-menu .menu,.root.no-menu .menubtn,.root.no-menu .mscrim{display:none}
+.scredit{display:none;position:absolute;left:0;right:0;bottom:5px;margin:0;padding:0 14px;text-align:center;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.scredit a{pointer-events:auto}
+.root.no-menu .scredit{display:block}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation-duration:.01ms!important}}
 `;

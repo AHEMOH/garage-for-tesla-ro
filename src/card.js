@@ -90,6 +90,7 @@ class GarageForTeslaCard extends HTMLElement {
             <div class="tyres"></div>
           </footer>
           <div class="toast"></div>
+          <div class="credit scredit"></div>
           <button class="menubtn"><ha-icon icon="mdi:tune-variant"></ha-icon><span></span></button>
         </section>
         <div class="mscrim"></div><aside class="menu" aria-label="Controlos"></aside>
@@ -98,7 +99,7 @@ class GarageForTeslaCard extends HTMLElement {
     const $ = s => sr.querySelector(s);
     this.$ = { root: $('.root'), stage: $('.stage'), canvas: $('canvas'), loading: $('.loading'), name: $('.name'), batt: $('.batt'), fill: $('.fill'), pct: $('.pct'), rng: $('.rng'),
       status: $('.status'), temps: $('.temps'), alerts: $('.alerts'), tags: $('.tags'), odo: $('.odo'), shortcuts: $('.shortcuts'), tyres: $('.tyres'), menu: $('.menu'),
-      scrim: $('.scrim'), toast: $('.toast'), foot: $('.foot') };
+      scrim: $('.scrim'), toast: $('.toast'), foot: $('.foot'), scredit: $('.scredit') };
     this.$.scrim.querySelector('.no').onclick = () => this._closeConfirm(false);
     this.$.scrim.querySelector('.yes').onclick = () => this._closeConfirm(true);
     this.$.scrim.onclick = e => { if (e.target === this.$.scrim) this._closeConfirm(false); };
@@ -141,7 +142,13 @@ class GarageForTeslaCard extends HTMLElement {
     r.classList.toggle('narrow', narrow); if (!narrow) r.classList.remove('menu-open');
     if (this._config && this._config.height) r.style.setProperty('--gft-h', this._config.height);
     else if (narrow) r.style.setProperty('--gft-fit', this._fitHeight() || '');
-    if (this._scene) { const hd = this.shadowRoot.querySelector('.hdr'); this._scene.setInsets(this.$.foot.offsetHeight + 8, narrow ? hd.offsetHeight + 40 : 0, narrow, narrow ? 0 : this.$.menu.offsetWidth + 16); }
+    if (this._scene) { const hd = this.shadowRoot.querySelector('.hdr'); this._scene.setInsets(this.$.foot.offsetHeight + 8, narrow ? hd.offsetHeight + 40 : 0, narrow, narrow || this._noMenu ? 0 : this.$.menu.offsetWidth + 16); }
+  }
+  // nothing to control (no menu entries): the menu and its button go away and the car is centred in the whole card
+  _setNoMenu(none) {
+    this._noMenu = !!none;
+    const r = this.$.root; r.classList.toggle('no-menu', this._noMenu); if (this._noMenu) r.classList.remove('menu-open');
+    this.$.scredit.innerHTML = this._noMenu ? this._creditHtml(' · ') : '';   // the model credit normally sits at the end of the menu
   }
 
   // telemóvel: altura = espaço que se vê mesmo (no iPhone a barra de estado e a barra do gesto de baixo ficam por cima da página)
@@ -196,13 +203,13 @@ class GarageForTeslaCard extends HTMLElement {
     if (this._scene && !this._scene.failed) { this._scene.setTheme(dark); this._scene.setPaint(paint); this._scene.setInterior(c.interior === 'black' ? 'black' : 'white'); this._scene.setFloorVivid && this._scene.setFloorVivid(!dark && !!bg.vivid); }
 
     if (!this._device || !Object.keys(this._map).length) {
-      if (this._structKey !== 'empty') { this._structKey = 'empty'; this.$.menu.innerHTML = `<div class="empty">${esc(this._t('no_car'))}</div>`; this._feedback(this.$.menu); }
+      if (this._structKey !== 'empty') { this._structKey = 'empty'; this._setNoMenu(false); this._layout(); this.$.menu.innerHTML = `<div class="empty">${esc(this._t('no_car'))}</div>`; this._feedback(this.$.menu); }
       this.$.name.textContent = c.name || 'Tesla';
       return;
     }
     // reconstrói menu/atalhos só quando muda a estrutura
     const sk = JSON.stringify([this._device, this._map, c.menu, c.shortcuts, c.entities, lang(h)]);
-    if (sk !== this._structKey) { this._structKey = sk; this._buildMenu(); this._buildShortcuts(); this._buildTags(); }
+    if (sk !== this._structKey) { this._structKey = sk; this._buildMenu(); this._buildShortcuts(); this._buildTags(); this._layout(); }
     this._renderHeader(); this._renderFoot();
     this._rows.forEach(r => r.update()); this._scs.forEach(s => s.update()); this._tagEls.forEach(x => x.update());
     this._syncScene();
@@ -430,6 +437,7 @@ class GarageForTeslaCard extends HTMLElement {
   _buildMenu() {
     const menu = this.$.menu; this._rows = [];
     const keys = this._menuKeys();
+    this._setNoMenu(!keys.length);
     const title = this._t('menu_title');
     menu.innerHTML = `<span class="grab"></span><div class="mh"><h2>${esc(title)}</h2><button class="x" aria-label="${esc(this._t('close'))}"><ha-icon icon="mdi:close"></ha-icon></button></div>`;
     menu.querySelector('.x').onclick = () => this._menu(false);
@@ -445,9 +453,12 @@ class GarageForTeslaCard extends HTMLElement {
     }
     this._feedback(menu);
     const cr = document.createElement('div'); cr.className = 'credit';
-    const mc = modelInfo(this._config.car_model).credit;
-    cr.innerHTML = `Garage for Tesla ${VERSION} · ${esc(this._t('not_affiliated'))}<br>${esc(this._t('model_credit'))}: <a href="${esc(mc.url)}" target="_blank" rel="noopener">“${esc(mc.title)}”</a> · ${esc(mc.author)} · <a href="${esc(mc.licenseUrl)}" target="_blank" rel="noopener">${esc(mc.license)}</a>`;
+    cr.innerHTML = this._creditHtml('<br>');
     menu.appendChild(cr);
+  }
+  _creditHtml(sep) {
+    const mc = modelInfo(this._config.car_model).credit;
+    return `Garage for Tesla ${VERSION} · ${esc(this._t('not_affiliated'))}${sep}${esc(this._t('model_credit'))}: <a href="${esc(mc.url)}" target="_blank" rel="noopener">“${esc(mc.title)}”</a> · ${esc(mc.author)} · <a href="${esc(mc.licenseUrl)}" target="_blank" rel="noopener">${esc(mc.license)}</a>`;
   }
 
   // sugestões e problemas: duas ligações no fim do menu, que abrem um formulário no GitHub
