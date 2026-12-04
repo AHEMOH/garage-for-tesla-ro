@@ -12,11 +12,16 @@ A fork of [Garage for Tesla](https://github.com/diogopires21-alt/garage-for-tesl
 - **Info panel** in read-only mode, in the same frosted glass as the menu: **Security** (one summary line, then lock, doors, windows, frunk, trunk, charge port, Sentry), **Charging**, **Climate** and **Vehicle**. Beside the car on wide cards, a strip of columns under the car on narrower ones. Values that are unknown or unavailable are left out.
 - **Tags show the state**: a closed frunk says "Closed", not "Open" (the action). Open is orange.
 - **The empty menu disappears**: with nothing to control there is no empty "Controls" panel and no menu button, and the car is centred in the whole card.
+- **Doors, frunk and tailgate really open** on the Model Y (2025+) models: an open door swings out on its hinge with its window, handle and mirror, the hood and the tailgate lift, and the camera backs off a little so everything stays in the picture. The orange pulse stays on the open part.
+- **Model Y Standard (2026)** as its own `car_model`: no light bar across the front, a plain tailgate with a narrow black strip between the tail lamps, 18" wheels with the black "Aperture" covers.
+- **Licence plate**: `plate: "GF T 2026E"` writes your plate on the front and the rear plate of the Model Y models; `plate_country: D` adds the blue EU band.
 - **`language`**: `en`, `de` or `pt`, independent of the Home Assistant profile language.
 - **`fps`**: optional frame limit for tablets that show the card all day.
 - Its own card type, `custom:garage-for-tesla-ro-card`, so it can be installed next to the original.
 
-Without `readonly` the card behaves like the original 1.6.0, except for the tag texts and the hidden empty menu.
+Without `readonly` the card behaves like the original 1.6.0, except for the tag texts, the hidden empty menu and the doors and lids that open on the Model Y (2025+).
+
+![Model Y Standard with the driver door, the frunk and the tailgate open](docs/open-parts.png)
 
 ### Read-only mode
 
@@ -127,7 +132,9 @@ type: custom:garage-for-tesla-ro-card
 device_id: 0123456789abcdef          # optional, first Tesla car found if empty
 teslamate_device_id: fedcba987654321 # optional, the TeslaMate car: information comes from it (see TeslaMate above)
 name: K.I.T.T.                       # optional, defaults to the device name
-car_model: model3_highland           # model3_highland, model3_classic, modely_juniper, modely_classic
+car_model: model3_highland           # model3_highland, model3_classic, modely_juniper, modely_standard, modely_classic
+plate: GF T 2026E                    # optional: licence plate text (Model Y 2025+ and Standard); spaces separate the groups
+plate_country: D                     # optional: letter(s) in the blue EU band; without it the plate has no band
 color: pearl_white                   # only colours that exist for the chosen model (see below)
 interior: white                      # white or black
 theme: auto                          # auto (follow HA), light, dark
@@ -153,6 +160,7 @@ Models and colours (only real factory colours for each one):
 | `model3_highland` | Model 3 (2024+) | `pearl_white`, `stealth_grey`, `quicksilver`, `diamond_black`, `solid_black`, `ultra_red`, `deep_blue`, `marine_blue` |
 | `model3_classic` | Model 3 (2017–2023) | `pearl_white`, `midnight_silver`, `silver_metallic`, `solid_black`, `deep_blue`, `red_multicoat` |
 | `modely_juniper` | Model Y (2025+) | `pearl_white`, `stealth_grey`, `quicksilver`, `diamond_black`, `solid_black`, `ultra_red`, `glacier_blue`, `deep_blue`, `marine_blue`, `frost_blue`, `coastal_blue` |
+| `modely_standard` | Model Y Standard (2026) | `pearl_white`, `stealth_grey`, `diamond_black` |
 | `modely_classic` | Model Y (2020–2024) | `pearl_white`, `midnight_silver`, `stealth_grey`, `quicksilver`, `solid_black`, `deep_blue`, `red_multicoat`, `ultra_red`, `midnight_cherry` |
 
 Control keys (for `shortcuts:`, `menu:` and `entities:`): `lock, sentry, valet, climate, defrost, steering_heat, steering_level, seat_fl, seat_fr, seat_rl, seat_rr, charge, charge_port, charge_limit, charge_amps, frunk, trunk, windows, flash, honk, wake, homelink, boombox, keyless`.
@@ -210,6 +218,7 @@ The card is [Garage for Tesla](https://github.com/diogopires21-alt/garage-for-te
 - Model 3 (2024+): ["2024 Tesla Model 3"](https://sketchfab.com/3d-models/2024-tesla-model-3-fd22be415215453693d67e33aa7812d0) by **RBLXSupercars**, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Model 3 (2017–2023): ["Tesla M3 model"](https://sketchfab.com/3d-models/tesla-m3-model-3a602469d7874d1397efa67182198705) by **wintrez**, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Model Y (2025+): ["2025 Tesla Model Y"](https://sketchfab.com/3d-models/2025-tesla-model-y-619601e7800d418da5922c4fa7833f74) by **BloxBloger**, [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). **Non-commercial use only**: you can use it freely at home, but not in anything sold or used commercially.
+- Model Y Standard (2026): the same model by **BloxBloger**, same licence, **modified by this card when it loads**: the light bar between the headlights and the red line between the tail lamps are removed and their lenses repainted, the lettering on the tailgate is hidden, and the wheel spokes are replaced by wheel covers made for this card. For both Model Y (2025+) models the doors, the hood and the tailgate are cut out as separate pieces so they can open. The credit line in the card says "modified".
 - Model Y (2020–2024): ["Tesla Model Y 2021"](https://sketchfab.com/3d-models/tesla-model-y-2021-c0a86cac582d4b33aba0fb1b1912d970) by **763468712**, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modified: paint holes and inward-facing panels fixed, glass made see-through, a centre screen added, and the mesh simplified.
 
 Other:

@@ -13,6 +13,11 @@ The MIT licence in [`LICENSE`](../LICENSE) covers the code of this project. The 
 - `dist/garage-for-tesla-modely-juniper.glb`: "2025 Tesla Model Y" by BloxBloger
   (https://sketchfab.com/3d-models/2025-tesla-model-y-619601e7800d418da5922c4fa7833f74),
   CC BY-NC 4.0 (https://creativecommons.org/licenses/by-nc/4.0/) - **non-commercial use only**.
+  Also modified by the card when it loads (the file itself is unchanged): doors, hood and
+  tailgate are cut out as separate pieces so they can open. With `car_model: modely_standard`
+  the light bar between the headlights and the red line between the tail lamps are removed
+  and their lenses repainted, the lettering on the tailgate is hidden, and the wheel spokes
+  are replaced by wheel covers made for this card (MIT, like the code).
 - `dist/garage-for-tesla-modely-classic.glb`: "Tesla Model Y 2021" by 763468712
   (https://sketchfab.com/3d-models/tesla-model-y-2021-c0a86cac582d4b33aba0fb1b1912d970),
   CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Also modified: holes in
