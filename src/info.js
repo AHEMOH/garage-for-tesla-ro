@@ -111,6 +111,15 @@ function rowsFor(c, sec) {
   if (sec === 'vehicle') {
     const loc = c._ok('location');
     if (loc) add(t('i_location'), loc.state === 'home' ? t('home') : loc.state === 'not_home' ? t('away') : c._fs(loc));
+    // while the car is being navigated somewhere: the destination and what the car says about the way there
+    const nav = c._nav();
+    if (nav) {
+      if (nav.name) add(t('i_dest'), nav.name, 'hl');
+      if (nav.at) add(t('i_arrival'), c._time(nav.at) + (nav.mins != null && nav.mins >= 0 ? ' · ' + c._dur(nav.mins) : ''), 'hl');
+      if (nav.dist != null) add(t('i_dist_left'), c._fmt(nav.dist, nav.dist < 10 ? 1 : 0) + ' ' + nav.distU);
+      if (nav.batt != null) add(t('i_arrival_batt'), c._fmt(nav.batt, 0) + ' %');
+      if (nav.delay != null && nav.delay >= 1) add(t('i_traffic'), '+' + c._fmt(nav.delay, 0) + ' min', 'warn');
+    }
     // how old the values are: the car sleeps most of the time and the card never wakes it
     const age = c._dataAge(), on = c._ok('online'), rs = c._ok('ro_state');
     if (on) add(t('i_status'), t(on.state === 'on' ? 'i_online' : 'asleep'), on.state === 'on' ? '' : 'dim'); else if (rs) add(t('i_status'), c._fs(rs));

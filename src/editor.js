@@ -42,7 +42,7 @@ class GarageForTeslaCardEditor extends HTMLElement {
         { name: 'menu', selector: { select: { multiple: true, mode: 'list', options: actions.filter(k => k === 'climate' || !sc.includes(k)).map(opt) } } },
       ]),
       { name: 'map', selector: { boolean: {} } },
-      ...(this._config.map === true ? [{ name: 'map_address', selector: { boolean: {} } }, { name: 'map_position', selector: { select: { mode: 'dropdown', options: [['bottom-right', 'br'], ['bottom-left', 'bl'], ['top-right', 'tr'], ['top-left', 'tl']].map(([value, k]) => ({ value, label: this._tr('mp_' + k) })) } } }] : []),
+      ...(this._config.map === true ? [{ name: 'map_address', selector: { boolean: {} } }, { name: 'map_destination', selector: { boolean: {} } }, { name: 'map_position', selector: { select: { mode: 'dropdown', options: [['bottom-right', 'br'], ['bottom-left', 'bl'], ['top-right', 'tr'], ['top-left', 'tl']].map(([value, k]) => ({ value, label: this._tr('mp_' + k) })) } } }] : []),
       { name: 'language', selector: { select: { mode: 'dropdown', options: [{ value: 'auto', label: this._tr('ed_auto') }, { value: 'en', label: 'English' }, { value: 'de', label: 'Deutsch' }, { value: 'pt', label: 'Português' }] } } },
       { name: 'height', selector: { text: {} } },
       { name: 'feedback', selector: { boolean: {} } },
@@ -64,6 +64,7 @@ class GarageForTeslaCardEditor extends HTMLElement {
     if (s.name === 'map') return this._tr('ed_map_help');
     if (s.name === 'release_notes') return this._tr('ed_release_notes_help');
     if (s.name === 'map_address') return this._tr('ed_map_address_help');
+    if (s.name === 'map_destination') return this._tr('ed_map_destination_help');
     return '';
   }
 
@@ -79,8 +80,9 @@ class GarageForTeslaCardEditor extends HTMLElement {
         for (const k of Object.keys(cfg)) if (cfg[k] === '' || cfg[k] == null) delete cfg[k];
         if (cfg.language === 'auto') delete cfg.language;
         if (cfg.readonly === false) delete cfg.readonly;
-        if (cfg.map !== true) { delete cfg.map; delete cfg.map_position; delete cfg.map_address; }   // off is the default and needs no entry
+        if (cfg.map !== true) { delete cfg.map; delete cfg.map_position; delete cfg.map_address; delete cfg.map_destination; }   // off is the default and needs no entry
         if (cfg.map_address !== false) delete cfg.map_address;                // shown is the default
+        if (cfg.map_destination !== false) delete cfg.map_destination;
         if (cfg.map_position === 'bottom-right') delete cfg.map_position;
         if (cfg.release_notes !== false || !cfg.readonly) delete cfg.release_notes;   // on is the default
         if (cfg.tags === 'auto' || !cfg.readonly) delete cfg.tags;
@@ -95,7 +97,7 @@ class GarageForTeslaCardEditor extends HTMLElement {
     const h = this._hass, dev = this._config.device_id || findTeslaVehicle(h), found = detectEntities(h, dev);
     const data = Object.assign({ car_model: 'model3_highland', color: 'pearl_white', interior: 'white', theme: 'auto', charger: 'plugged', feedback: true, readonly: false, language: 'auto', info_position: 'auto' }, this._config);
     if (data.readonly && data.info == null) data.info = INFO_SECTIONS.slice();
-    data.map = data.map === true; data.release_notes = data.release_notes !== false; data.map_address = data.map_address !== false; if (!data.tags) data.tags = 'auto';
+    data.map = data.map === true; data.release_notes = data.release_notes !== false; data.map_address = data.map_address !== false; data.map_destination = data.map_destination !== false; if (!data.tags) data.tags = 'auto';
     if (!data.map_position) data.map_position = 'bottom-right';
     if (!data.shortcuts) data.shortcuts = DEFAULT_SHORTCUTS.filter(k => found[k]);
     if (data.menu) data.menu = data.menu.filter(k => !TAG_KEYS.includes(k) && (k === 'climate' || !data.shortcuts.includes(k)));

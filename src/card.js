@@ -8,7 +8,7 @@ import { INFO_SECTIONS, INFO_TITLES, infoHtml } from './info.js';
 import { ChargeStats } from './stats.js';
 import { MiniMap } from './minimap.js';
 
-export const VERSION = '1.6.0-ro.3';
+export const VERSION = '1.6.0-ro.4';
 // Fork of Garage for Tesla (Diogo Pires, MIT): its own element name, so both cards can be installed side by side
 const TAG = 'garage-for-tesla-ro-card';
 const modelInfo = key => MODELS[key] || MODELS[DEFAULT_MODEL];
@@ -83,7 +83,7 @@ class GarageForTeslaCard extends HTMLElement {
         <section class="stage">
           <div class="mmap"><canvas aria-hidden="true"></canvas><span class="mosm">© OpenStreetMap</span></div>
           <canvas aria-label="3D"></canvas>
-          <span class="mdot"></span><span class="maddr"></span>
+          <span class="mdest"></span><span class="mdot"></span><span class="maddr"></span>
           <div class="loading">…</div>
           <header class="hdr">
             <div class="name"></div>
@@ -109,7 +109,7 @@ class GarageForTeslaCard extends HTMLElement {
     const $ = s => sr.querySelector(s);
     // the mini-map lies in front of the stage's background and behind the 3D canvas (which is transparent): the car stands on top of it
     this._mini = new MiniMap($('.mmap canvas'));
-    this.$ = { root: $('.root'), stage: $('.stage'), canvas: $('.stage > canvas'), mmap: $('.mmap'), mdot: $('.mdot'), maddr: $('.maddr'), loading: $('.loading'), name: $('.name'), batt: $('.batt'), fill: $('.fill'), pct: $('.pct'), rng: $('.rng'),
+    this.$ = { root: $('.root'), stage: $('.stage'), canvas: $('.stage > canvas'), mmap: $('.mmap'), mdot: $('.mdot'), mdest: $('.mdest'), maddr: $('.maddr'), loading: $('.loading'), name: $('.name'), batt: $('.batt'), fill: $('.fill'), pct: $('.pct'), rng: $('.rng'),
       status: $('.status'), temps: $('.temps'), alerts: $('.alerts'), tags: $('.tags'), odo: $('.odo'), shortcuts: $('.shortcuts'), tyres: $('.tyres'), menu: $('.menu'),
       scrim: $('.scrim'), toast: $('.toast'), foot: $('.foot'), scredit: $('.scredit'), info: $('.info'), hdr: $('.hdr') };
     this.$.scrim.querySelector('.no').onclick = () => this._closeConfirm(false);
@@ -198,7 +198,7 @@ class GarageForTeslaCard extends HTMLElement {
   // With the info panel beside the car and room under it, "bottom-right" is that free corner under the panel.
   _placeMap(side, ih, covered) {
     const st = this.$.stage, sw = st.clientWidth, sh = st.clientHeight, el = this.$.mmap, pos = String(this._config.map_position || 'bottom-right');
-    if (!this._mapOn() || sw < 200 || sh < 200) { this._mapBox = null; this._mini.clear(); el.classList.remove('on'); this.$.mdot.classList.remove('on'); this.$.maddr.classList.remove('on'); return; }
+    if (!this._mapOn() || sw < 200 || sh < 200) { this._mapBox = null; this._mini.clear(); el.classList.remove('on'); this.$.mdot.classList.remove('on'); this.$.mdest.classList.remove('on'); this.$.maddr.classList.remove('on'); return; }
     const right = pos.includes('right'), bottom = pos.includes('bottom'), p = this.$.info;
     const ui = this._ui || 1, pw = covered || 0, under = side ? sh - (p.offsetTop + p.offsetHeight * ui) : 0;
     const fh = bottom && !this.$.foot.classList.contains('empty') ? this.$.foot.offsetHeight : 0;   // shortcuts and tyre pressures stay clear
@@ -206,7 +206,7 @@ class GarageForTeslaCard extends HTMLElement {
     if (side && right && bottom && under >= 120) {
       // under the panel: as wide as the panel and running out to the left; the car is in the middle of the free corner
       const w = Math.min(sw, pw + 170), h = Math.min(sh, under + 70);
-      b = { x: sw - w, y: sh - h, w, h, ax: (w - pw / 2 - 8) / w, ay: (h - under / 2) / h, rx: .62, ry: .8, ext: 0 };
+      b = { x: sw - w, y: sh - h, w, h, ax: (w - pw / 2 - 8) / w, ay: (h - under / 2) / h, rx: .62, ry: .8, ext: 0, top: h - under };   // top: what of the picture lies behind the panel
     } else {
       // in the corner of the free stage: strongest near the corner, fading towards the car. Over a strip of info the picture
       // runs on a little behind its glass, so it does not end in a hard line above it.
@@ -221,7 +221,7 @@ class GarageForTeslaCard extends HTMLElement {
     osm.style.left = right ? '' : '10px'; osm.style.right = right ? '10px' : ''; osm.style.top = bottom ? '' : '6px'; osm.style.bottom = bottom ? edge + 'px' : '';
     ad.style.left = right ? '' : (b.x + 10) + 'px'; ad.style.right = right ? (sw - b.x - b.w + 10) + 'px' : ''; ad.style.textAlign = right ? 'right' : 'left';
     ad.style.top = bottom ? '' : (b.y + 6 + Math.round(14 * ui)) + 'px'; ad.style.bottom = bottom ? (sh - b.y - b.h + edge + Math.round(14 * ui)) + 'px' : ''; ad.style.maxWidth = Math.max(120, b.w - 20) + 'px';
-    this.$.mdot.style.left = (b.x + b.ax * b.w) + 'px'; this.$.mdot.style.top = (b.y + b.ay * b.h) + 'px';
+    this._mapMarks();
     this._renderMap();
   }
   // New picture only if something changed (MiniMap decides); the position is the one Home Assistant already has.
@@ -231,16 +231,53 @@ class GarageForTeslaCard extends HTMLElement {
     const sh = this._ok('shift'), driving = !!sh && /^[drn]$/i.test(sh.state);
     const span = +this._config.map_span > 0 ? +this._config.map_span : driving ? 1500 : 400;   // parked: the street; driving: the neighbourhood
     const dark = this._dark() || this.$.stage.classList.contains('vivid');   // a strong paint colours the stage even in the light theme: light ink there too
-    this._mini.update(h, { lat, lon, span, dark, w: b.w, h: b.h, ax: b.ax, ay: b.ay, rx: b.rx, ry: b.ry, driving, numberFirst: lang(h, this._config.language) === 'en' }, on => { this.$.mmap.classList.toggle('on', on); this.$.mdot.classList.toggle('on', on); this._mapAddr(); });
+    // map_destination: false = the destination is not shown on the map (the picture then stays around the car)
+    const nav = this._config.map_destination === false ? null : this._nav(), dest = nav && nav.lat != null ? { lat: nav.lat, lon: nav.lon } : null;
+    // With a destination the picture is used whole: its middle is the middle of what one sees of it (not behind the panel
+    // or the strip), and car and destination have to fit into that, clear of the edges and of the lines of text in the corner.
+    // The side of the picture towards the 3D car is left out too: a marker belongs on the map, not on the car's door.
+    const ui = this._ui || 1, mp = String(this._config.map_position || ''), onRight = !/left/.test(mp), txt = 22 * ui;   // txt: room for the lines of text in the corner
+    const y0 = (b.top || 0) + (/top/.test(mp) ? txt : 0), y1 = b.h - (b.ext || 0) - (/top/.test(mp) ? 0 : txt);
+    const keep = b.top ? Math.min(.2, 110 / b.w) : .36, x0 = onRight ? keep * b.w : 0, x1 = onRight ? b.w : (1 - keep) * b.w;
+    const frame = dest ? { ax: (x0 + x1) / 2 / b.w, ay: (y0 + y1) / 2 / b.h, rx: .66 * (x1 - x0) / b.w, ry: .62 * (y1 - y0) / b.h, fit: [Math.max(30, (x1 - x0) / 2 - 22 * ui), Math.max(24, (y1 - y0) / 2 - 34 * ui)] } : { ax: b.ax, ay: b.ay, rx: b.rx, ry: b.ry };
+    this._mini.update(h, { lat, lon, span, dark, w: b.w, h: b.h, ...frame, driving, dest, numberFirst: lang(h, this._config.language) === 'en' }, on => { this.$.mmap.classList.toggle('on', on); this._mapMarks(); this._mapAddr(); });
     this._mapAddr();
   }
-  // The address in the corner of the map (map_address: false = none). It is worked out from the map tiles (MiniMap);
-  // with entities: { address: sensor.… } it is the state of that entity instead, for those who have a geocoded sensor.
+  // The two markers on the map: the car (a blue dot) and, while it is being navigated somewhere, the destination (a ring).
+  // Where they are in the picture is the MiniMap's business; without a destination the car is in the middle of it.
+  _mapMarks() {
+    const b = this._mapBox, mk = this._mini.shown ? this._mini.marks : null, dot = this.$.mdot, dst = this.$.mdest; if (!b) return;
+    const car = mk ? mk.car : [b.ax * b.w, b.ay * b.h];
+    dot.style.left = (b.x + car[0]) + 'px'; dot.style.top = (b.y + car[1]) + 'px'; dot.classList.toggle('on', !!mk);
+    if (mk && mk.dest) { dst.style.left = (b.x + mk.dest[0]) + 'px'; dst.style.top = (b.y + mk.dest[1]) + 'px'; }
+    dst.classList.toggle('on', !!(mk && mk.dest));
+  }
+  // Where the car is being navigated to, if anywhere, and what it says about the way there:
+  // { lat, lon (of the destination, or null), name, at (time of arrival), mins (until then), dist, distU, batt (% at arrival), delay (minutes of traffic) }
+  _nav() {
+    const d = this._ok('dest'), a = (d && d.attributes) || {}, lat = parseFloat(a.latitude), lon = parseFloat(a.longitude), has = isFinite(lat) && isFinite(lon) && !(lat === 0 && lon === 0);
+    const eta = this._ok('eta'), dist = this._num('dist_left'), nm = this._ok('dest_name');
+    let at = null, mins = null;
+    if (eta) {   // a time of arrival (Tesla Fleet), or minutes or hours until then
+      const n = parseFloat(eta.state);
+      if ((eta.attributes && eta.attributes.device_class === 'timestamp') || /^\d{4}-\d\d-\d\dT/.test(eta.state)) { const t = new Date(eta.state); if (!isNaN(t)) { at = t; mins = Math.round((t - Date.now()) / 60000); } }
+      else if (!isNaN(n)) { mins = Math.round(/^h/i.test(this._unit('eta')) ? n * 60 : n); at = new Date(Date.now() + mins * 60000); }
+      if (mins != null && mins < -10) { at = null; mins = null; }   // an arrival long past: left over from the last trip
+    }
+    if (!has && !at && dist == null) return null;
+    return { lat: has ? lat : null, lon: has ? lon : null, name: nm ? String(nm.state) : '', at, mins, dist, distU: this._unit('dist_left') || 'km', batt: this._num('arrival_batt'), delay: this._num('traffic') };
+  }
+  // The texts in the corner of the map: the address (map_address: false = none), worked out from the map tiles (MiniMap)
+  // or, with entities: { address: sensor.… }, the state of that entity; and, while the car is being navigated somewhere,
+  // a line with the destination, the time of arrival and the distance left.
   _mapAddr() {
-    const el = this.$.maddr, own = this._ok('address');
-    const text = this._config.map_address === false || !this._mapBox || !this._mini.shown ? '' : own ? String(own.state) : this._mini.address;
-    if (el.textContent !== text) el.textContent = text;
-    el.classList.toggle('on', !!text);
+    const el = this.$.maddr, own = this._ok('address'), shown = !!this._mapBox && this._mini.shown;
+    const text = this._config.map_address === false || !shown ? '' : own ? String(own.state) : this._mini.address;
+    const nav = shown && this._config.map_destination !== false ? this._nav() : null;
+    const way = nav ? ['➜ ' + (nav.name || this._mini.place || this._t('i_dest')), nav.at ? this._time(nav.at) : '', nav.dist != null ? this._fmt(nav.dist, nav.dist < 10 ? 1 : 0) + ' ' + nav.distU : ''].filter(Boolean).join(' · ') : '';
+    const html = (way ? `<span class="mnav">${esc(way)}</span>` : '') + (text ? `<span class="mad">${esc(text)}</span>` : '');
+    if (el.innerHTML !== html) el.innerHTML = html;
+    el.classList.toggle('on', !!html);
   }
   // nothing to control (no menu entries): the menu and its button go away and the car is centred in the whole card
   _setNoMenu(none) {

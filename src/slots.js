@@ -51,6 +51,14 @@ export const SLOTS = {
   cop_active:    { d: 'binary_sensor', kind: 'info', tk: ['climate_state_cabin_overheat_protection_actively_cooling'] },
   precond:       { d: 'binary_sensor', kind: 'info', tk: ['climate_state_is_preconditioning'] },
   batt_heater:   { d: 'binary_sensor', kind: 'info', tk: ['charge_state_battery_heater_on'] },
+  // navigation: where the car is being navigated to (a tracker with the coordinates of the destination) and what the
+  // car says about the way there. Tesla Fleet has the first three; the others exist in some integrations only.
+  dest:          { d: 'device_tracker', kind: 'info', tk: ['route', 'destination'] },
+  eta:           { d: 'sensor', kind: 'info', tk: ['drive_state_active_route_minutes_to_arrival', 'eta'] },
+  dist_left:     { d: 'sensor', kind: 'info', tk: ['drive_state_active_route_miles_to_arrival', 'distance_remaining'] },
+  dest_name:     { d: 'sensor', kind: 'info', tk: ['drive_state_active_route_destination', 'destination'] },
+  arrival_batt:  { d: 'sensor', kind: 'info', tk: ['drive_state_active_route_energy_at_arrival', 'arrival_battery'] },
+  traffic:       { d: 'sensor', kind: 'info', tk: ['drive_state_active_route_traffic_minutes_delay', 'traffic_delay'] },
 
   // TeslaMate (só leitura): o estado do que noutras integrações é um comando; usado só quando não há o comando
   ro_state:      { d: 'sensor', kind: 'info', tm: ['state'] },

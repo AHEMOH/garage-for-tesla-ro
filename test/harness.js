@@ -54,7 +54,12 @@ const q = new URLSearchParams(location.search);
 // Where the car of the test page stands: an invented spot, given as a place inside one map tile (zoom 14; 808 / 1340 of 4096
 // units in), because the invented map further down is drawn in tile units. Latitude and longitude follow from it.
 const CAR_TILE = [8647, 5556], CAR_UV = [808, 1340];
-const LON0 = (CAR_TILE[0] + CAR_UV[0] / 4096) / 16384 * 360 - 180, LAT0 = Math.atan(Math.sinh(Math.PI * (1 - 2 * (CAR_TILE[1] + CAR_UV[1] / 4096) / 16384))) * 180 / Math.PI;
+const tileLL = (tx, ty) => ({ latitude: Math.atan(Math.sinh(Math.PI * (1 - 2 * ty / 16384))) * 180 / Math.PI, longitude: tx / 16384 * 360 - 180 });
+const LON0 = tileLL(CAR_TILE[0] + CAR_UV[0] / 4096, 0).longitude, LAT0 = tileLL(0, CAR_TILE[1] + CAR_UV[1] / 4096).latitude;
+// the destination of the invented trip: "near" = the crossing of the 6th street down the map with the 4th across it (in the
+// car's own tile, 2816 / 1792 units in); otherwise a place three and a half tiles to the west and two to the north
+const NAV_UV = [2816, 1792];
+const NAV_TO = how => how === 'near' ? tileLL(CAR_TILE[0] + NAV_UV[0] / 4096, CAR_TILE[1] + NAV_UV[1] / 4096) : tileLL(CAR_TILE[0] - 3.5, CAR_TILE[1] - 2.2);
 const demo = document.getElementById('demo');
 // no mockup publicado o .glb vai embutido (o alojamento não serve .glb)
 // cada modelo num ficheiro à parte (car-model-<chave>.js), carregado só quando é escolhido
@@ -244,7 +249,10 @@ const mkFleetDE = () => {
       ['binary_sensor.reifendruckwarnung_' + n, 'vehicle_state_tpms_soft_warning_' + k, 'unavailable', {}]]; }),
     ['sensor.fahrmodus_zustand', 'drive_state_shift_state', q.get('drive') ? 'd' : 'p', {}],
     ['sensor.geschwindigkeit', 'drive_state_speed', q.get('drive') ? '52' : '0.0', { unit_of_measurement: 'km/h' }],
-    ['device_tracker.' + Y + 'route', 'route', 'unknown', {}],
+    // ?nav=1: the car is being navigated to a place far to the north-west (off the map); ?nav=near: to a crossing on the map
+    ['device_tracker.' + Y + 'route', 'route', q.get('nav') ? 'not_home' : 'unknown', q.get('nav') ? NAV_TO(q.get('nav')) : {}],
+    ['sensor.' + Y + 'entfernung_bis_zur_ankunft', 'drive_state_active_route_miles_to_arrival', q.get('nav') ? (q.get('nav') === 'near' ? '1.1' : '12.4') : 'unknown', { unit_of_measurement: 'km', device_class: 'distance' }],
+    ['sensor.' + Y + 'zeit_bis_zur_ankunft', 'drive_state_active_route_minutes_to_arrival', q.get('nav') ? new Date(Date.now() + 18 * 60000).toISOString().replace(/\.\d+Z$/, '+00:00') : 'unavailable', { device_class: 'timestamp' }],
     // an invented position (a field in the middle of nowhere), never a real one; ?nogps=1: a tracker without coordinates
     ['device_tracker.' + Y + 'standort', 'location', q.get('loc') || 'home', q.get('nogps') ? {} : { latitude: +q.get('lat') || LAT0, longitude: +q.get('lon') || LON0, gps_accuracy: 8 }],
     ['binary_sensor.' + Y + 'status', 'state', q.get('asleep') ? 'off' : 'on', {}],
@@ -352,8 +360,10 @@ function fakeTile() {
   const river = y => y > 2650 && y < 3500, park = (x, y) => x >= B && x < 3 * B && y >= B && y < 2 * B;
   for (let i = 0; i < E / B; i++) {
     const c = i * B + B / 2, kv = i === 4 ? 'primary' : i === 2 ? 'tertiary' : 'residential', kh = i === 3 ? 'secondary' : 'residential';
-    streets.push({ type: 2, props: { kind: kv }, paths: [[c, 0, c, E]] }); labels.push({ type: 2, props: { kind: kv, name: V_NAMES[i] }, paths: [[c, 0, c, E]] });
-    streets.push({ type: 2, props: { kind: kh }, paths: [[0, c, E, c]] }); labels.push({ type: 2, props: { kind: kh, name: H_NAMES[i] }, paths: [[0, c, E, c]] });
+    // a street has a point at every crossing, as in real map data (that is how streets are known to meet)
+    const stops = [0, ...Array.from({ length: E / B }, (_, k) => k * B + B / 2), E];
+    streets.push({ type: 2, props: { kind: kv }, paths: [stops.flatMap(s => [c, s])] }); labels.push({ type: 2, props: { kind: kv, name: V_NAMES[i] }, paths: [[c, 0, c, E]] });
+    streets.push({ type: 2, props: { kind: kh }, paths: [stops.flatMap(s => [s, c])] }); labels.push({ type: 2, props: { kind: kh, name: H_NAMES[i] }, paths: [[0, c, E, c]] });
     for (let j = 0; j < E / B; j++) for (const [dx, dy] of [[70, 70], [300, 80], [80, 300], [290, 290]]) {
       const x = i * B + B / 2 + dx, y = j * B + B / 2 + dy; if (x + 150 < E && y + 120 < E && !river(y) && !river(y + 120) && !park(x, y)) { houses.push({ type: 3, paths: [rect(x, y, 140, 110)] }); doors.push({ type: 1, props: { housenumber: String(doors.length + 20) }, paths: [[x + 70, y + 55]] }); }
     }
@@ -449,6 +459,7 @@ card.setConfig({ car_model: MODEL, color: q.get('color') || 'pearl_white', inter
   // mini-map: ?map=0|1 (default: on in read-only mode) · ?mappos=bottom-left · ?mapspan=800 (metres)
   ...(q.get('tags') ? { tags: q.get('tags') } : {}), ...(q.get('scale') ? { scale: +q.get('scale') } : {}),   // ?tags=alerts|always|none, ?scale=1.3
   ...(q.get('notes') ? { release_notes: q.get('notes') === '1' } : {}),   // ?notes=0: the software version is not a link
+  ...(q.get('mapdest') ? { map_destination: q.get('mapdest') === '1' } : {}),   // ?mapdest=0: the destination is not shown on the map
   ...(q.get('addr') ? { map_address: q.get('addr') === '1' } : {}), ...(q.get('addrent') ? { entities: { address: q.get('addrent') } } : {}),   // ?addr=0: no address; ?addrent=sensor.x: the address is that entity's state
   ...(q.get('map') ? { map: q.get('map') === '1' } : {}), ...(q.get('mappos') ? { map_position: q.get('mappos') } : {}), ...(q.get('mapspan') ? { map_span: +q.get('mapspan') } : {}) });
 // for tests: change a state (and its attributes) as Home Assistant would, e.g. __set('device_tracker.car_model_y_standort', null, { latitude: 50.001 })

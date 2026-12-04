@@ -252,6 +252,11 @@ async def main(out):
             cover: (c => c ? { geo: (G.covers || []).every(x => x.children[0].geometry === c.children[0].geometry), maps: !!(c.children[0].material.normalMap && c.children[0].material.map), share: +(c.userData.gft.cr / c.userData.gft.tyreR).toFixed(2),
               mm: (p => { let top = -9; for (let i = 0; i < p.count; i++) top = Math.max(top, p.getZ(i)); return [p.getZ(0), top, p.getZ(p.count - 1)].map(z => Math.round(z * 264.5)); })(c.children[0].geometry.attributes.position) } : null)((G.covers || [])[0]),
             letters: G.rearText ? { on: G.rearText.visible, parent: G.rearText.parent.name, w: +G.rearText.geometry.parameters.width.toFixed(2) } : null,
+            // tail lamps of the Standard: a band of light per side (down the outer edge, along the top), the model's own signature hidden
+            bands: (G.tailBands || []).map(m => { m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox; return { quads: m.geometry.index.count / 6, h: +(b.max.y - b.min.y).toFixed(2), w: +(b.max.z - b.min.z).toFixed(2), lit: (G.lightMats.TailLight || []).includes(m.material) }; }),
+            ownLights: ['RearLightBar', 'TailLight'].reduce((n, k) => n + (G.mats[k] || []).filter(m => m.visible).length, 0),
+            // front of the Standard: the lamp pods in the bumper corners are closed (their lens is painted like the bumper)
+            painted: (G.mats.GlassLamp || []).filter(m => m.material === window.__card._scene.paintMat).length,
             light: G.courtesy ? +G.courtesy.intensity.toFixed(1) : -1, tub: !!G.tub,
             // is anything of the interior still standing in the driver's door opening? (the inner door panel used to: "a wall")
             wall: (G.mats.black_base || []).filter(m => m.visible && !/^hinge_/.test(m.parent.name)).reduce((n, m) => { const F = m.userData.gftIsl && m.userData.gftIsl.F, ix = m.geometry.index; if (!F || !ix) return n;
@@ -271,7 +276,10 @@ async def main(out):
         check('plate typed as "gf-t2026e" gives the same plate; without a country there is no EU band', same == [True, True], same)
         check('Standard trim: four wheel covers, no spokes, no light bar', v['covers'] == 4 and not v['spokes'] and v['bar'] == 1, v)
         check('the four covers are one relief with its two pictures, 0.72 of the tyre across', v['cover'] and v['cover']['geo'] and v['cover']['maps'] and v['cover']['share'] == .72, v['cover'])
-        check('cover: the cap lies 3 mm under the top of the dome, the edge 13 mm (heights over the edge: 10, 13, 0)', v['cover'] and v['cover']['mm'] == [10, 13, 0], v['cover'])
+        check('cover: the cap lies 5 mm under the crest of the fields, the edge 13 mm (heights over the edge: 8, 13, 0)', v['cover'] and v['cover']['mm'] == [8, 13, 0], v['cover'])
+        check('Standard trim: a band of light on each tail lamp (down the outer edge and along the top), lit with the tail lights; the model\'s own signature is hidden',
+              len(v['bands']) == 2 and all(b['quads'] == 24 and .08 <= b['h'] <= .16 and .14 <= b['w'] <= .2 and b['lit'] for b in v['bands']) and v['ownLights'] == 0, (v['bands'], v['ownLights']))
+        check('Standard trim: the lamp pods in the front bumper are closed', v['painted'] >= 3, v['painted'])
         check('Standard trim: lettering on the strip of the tailgate, about 0.3 m wide, hung on the tailgate', v['letters'] and v['letters']['on'] and v['letters']['parent'] == 'hinge_trunk' and .25 <= v['letters']['w'] <= .36, v['letters'])
         check('still no service call', await pg.evaluate('() => window.__calls.length') == 0)
         await pg.close()
@@ -281,7 +289,7 @@ async def main(out):
         await pg.close()
         pg = await page(RO.replace('modely_standard', 'modely_juniper').replace('&plate=GF%20T%202026E&platec=D', '') + '&trunk=1&doors=1', wait=4000)
         v = await pg.evaluate(PARTS)
-        check('Model Y (2025+): tailgate and three doors open, no plate, own wheels, its own lettering', v['parts'] == {'frunk': 0, 'trunk': -62, 'df': 0, 'dr': -58, 'pf': 58, 'pr': 58} and v['plates'] == [False, False] and v['covers'] == 0 and v['spokes'] and v['letters'] is None, v)
+        check('Model Y (2025+): tailgate and three doors open, no plate, own wheels, its own lettering', v['parts'] == {'frunk': 0, 'trunk': -62, 'df': 0, 'dr': -58, 'pf': 58, 'pr': 58} and v['plates'] == [False, False] and v['covers'] == 0 and v['spokes'] and v['letters'] is None and v['bands'] == [] and v['ownLights'] > 0 and v['painted'] == 0, v)
         await pg.close()
         pg = await page('theme=dark&lang=en&door=1&frunk=1&plate=AB%20123', 1280, 800, wait=4000)
         v = await pg.evaluate(PARTS)
@@ -311,7 +319,10 @@ async def main(out):
           return { on: el.classList.contains('on'), dotOn: c.$.mdot.classList.contains('on'), opacity: +getComputedStyle(el).opacity, box: c._mapBox, rect: R(el), draws: m.draws, share: d.length ? ink / (d.length / 4) : 0,
             corners: d.length ? [a(0, 0), a(cv.width - 1, 0), a(0, cv.height - 1)] : [], centre: d.length && c._mapBox ? a(c._mapBox.ax * (cv.width - 1), c._mapBox.ay * (cv.height - 1)) : -1,
             dot: [(dot[0] + dot[2]) / 2, (dot[1] + dot[3]) / 2], info: R(c.$.info), hdr: R(c.$.hdr), stage: R(c.$.stage), menu: R(c.$.menu), foot: R(c.$.foot), osm: osm.textContent, osmBox: R(osm), fetch: window.__fetch.slice(),
-            addr: c.$.maddr.classList.contains('on') ? c.$.maddr.textContent : '', addrBox: R(c.$.maddr), want: window.__addr,
+            addr: c.$.maddr.classList.contains('on') ? (c.$.maddr.querySelector('.mad') || {}).textContent || '' : '', addrBox: R(c.$.maddr), want: window.__addr,
+            nav: c.$.maddr.classList.contains('on') ? (c.$.maddr.querySelector('.mnav') || {}).textContent || '' : '',
+            // the two markers: the car's dot and the destination's ring (centres), and which zoom level the tiles are of
+            marks: m.marks, destOn: c.$.mdest.classList.contains('on'), destAt: (r => [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2])(R(c.$.mdest)), zoom: +(m.key.split('|')[0] || 0), place: m.place,
             credit: (c.shadowRoot.querySelector('.info .credit') || c.shadowRoot.querySelector('.scredit')).textContent, behind: !!(el.compareDocumentPosition(c.$.canvas) & Node.DOCUMENT_POSITION_FOLLOWING),
             gl: c._scene && !c._scene.failed && c.$.canvas === c._scene.renderer.domElement }; }"""
         TILE = re.compile(r'^/api/map_tiles/vector/14/\d+/\d+\.mvt$')
@@ -338,7 +349,7 @@ async def main(out):
           window.__set(loc, null, { latitude: lat + 0.0005 }); await nap(); out.push(c._mini.draws);                     // 55 m
           c.setConfig({ ...c._config, theme: 'light' }); await nap(); out.push(c._mini.draws);                           // other theme
           window.__set(loc, null, { latitude: lat }); await nap();                                                            // back at the house (one more picture)
-          window.__set(c._ent('shift'), 'd'); await nap(); out.push(c._mini.draws, c._mini.key.split('|')[0], c.$.maddr.textContent);   // driving: the wider view, the street without a house number
+          window.__set(c._ent('shift'), 'd'); await nap(); out.push(c._mini.draws, c._mini.key.split('|')[1], c.$.maddr.textContent);   // driving: the wider view, the street without a house number
           window.__set(loc, 'unavailable'); await nap(); out.push(c._mini.draws, c.$.mmap.classList.contains('on'));          // tracker gone: the picture stays
           return out; }""")
         check('no new picture for the same state or half a metre; a new one after 55 m, for the other theme and for driving', n[:5] == [1, 1, 2, 3, 5] and n[5] == '1500', n)
@@ -394,6 +405,32 @@ async def main(out):
         pg = await page(RO + '&map=1&addrent=device_tracker.car_model_y_standort', wait=3000)
         m = await pg.evaluate(MAP)
         check('entities.address: the address is the state of that entity', m['addr'] == 'home', m['addr'])
+        await pg.close()
+        # the car is being navigated somewhere: car and destination both on the map, arrival and distance in words
+        pg = await page(RO + '&map=1', wait=3500)
+        m = await pg.evaluate(MAP)
+        check('no destination: one marker, the car in the middle of the picture, finest tiles', not m['destOn'] and m['nav'] == '' and m['zoom'] == 14 and abs(m['dot'][0] - (m['rect'][0] + m['box']['ax'] * m['box']['w'])) < 2, (m['destOn'], m['nav'], m['zoom']))
+        await pg.close()
+        pg = await page(RO + '&map=1&nav=near', wait=4000)
+        m = await pg.evaluate(MAP); v = await pg.evaluate(LOOK)
+        far = ((m['dot'][0] - m['destAt'][0]) ** 2 + (m['dot'][1] - m['destAt'][1]) ** 2) ** .5
+        check('destination nearby: both markers on the map, apart, inside the picture, above the strip', m['on'] and m['dotOn'] and m['destOn'] and far > 60 and all(inside(p, m['rect']) and p[1] < m['info'][1] for p in (m['dot'], m['destAt'])), (m['dot'], m['destAt'], m['rect'], m['info']))
+        check('the map is zoomed out just enough for the two (still the finest tiles, at most nine)', m['zoom'] == 14 and all(TILE.match(u) for u in m['fetch']) and len(m['fetch']) <= 9, (m['zoom'], m['fetch']))
+        check('both markers are clear of the 3D car (in the outer part of the picture)', min(m['dot'][0], m['destAt'][0]) > m['rect'][0] + .3 * (m['rect'][2] - m['rect'][0]), (m['dot'], m['destAt'], m['rect']))
+        check('the line at the map names the destination, the time of arrival and the distance; the address stays', re.fullmatch(r'➜ Ziel · \d\d:\d\d · 1,1 km', m['nav']) is not None and m['addr'] == m['want']['parked'], (m['nav'], m['addr']))
+        check('the panel says when the car arrives and how far it still is', any(re.fullmatch(r'Ankunft=\d\d:\d\d · 1[78] min', x) for x in v['secs']['vehicle']) and 'Noch=1,1 km' in v['secs']['vehicle'] and not v['cut'], (v['secs']['vehicle'], v['cut']))
+        check('all of it without a service call', await pg.evaluate('() => window.__calls.length') == 0)
+        await shot(pg, 'ro_800x640_map_dest'); await pg.close()
+        pg = await page(RO.replace('&h=640px', '') + '&map=1&nav=1&drive=1&loc=not_home', 1280, 744, wait=4000)
+        m = await pg.evaluate(MAP)
+        ZT = re.compile(r'^/api/map_tiles/vector/(\d+)/\d+/\d+\.mvt$')
+        check('destination far away: coarser tiles, so that both markers are on the map', m['destOn'] and m['dotOn'] and 9 <= m['zoom'] <= 12 and all(inside(p, m['rect']) for p in (m['dot'], m['destAt'])) and m['destAt'][0] < m['dot'][0] and m['destAt'][1] < m['dot'][1], (m['zoom'], m['dot'], m['destAt'], m['rect']))
+        check('only tiles of that one zoom level, at most nine', all(ZT.match(u) and int(ZT.match(u).group(1)) == m['zoom'] for u in m['fetch']) and len(m['fetch']) <= 9, m['fetch'])
+        check('zoomed out: the destination line, and no address (house numbers are in the finest tiles only)', re.fullmatch(r'➜ Ziel · \d\d:\d\d · 12 km', m['nav']) is not None and m['addr'] == '', (m['nav'], m['addr']))
+        await shot(pg, 'ro_1280x744_map_dest'); await pg.close()
+        pg = await page(RO + '&map=1&nav=near&mapdest=0', wait=3500)
+        m = await pg.evaluate(MAP); v = await pg.evaluate(LOOK)
+        check('map_destination: false: the map stays around the car, no line about the destination; the panel still has the arrival', not m['destOn'] and m['nav'] == '' and abs(m['dot'][0] - (m['rect'][0] + m['box']['ax'] * m['box']['w'])) < 2 and any(x.startswith('Ankunft=') for x in v['secs']['vehicle']), (m['destOn'], m['nav']))
         await pg.close()
         pg = await page(DE + '&map=1', 1280, 800, wait=4000)
         m = await pg.evaluate(MAP)

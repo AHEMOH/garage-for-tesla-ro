@@ -264,9 +264,16 @@ a.ir:active .v{opacity:.6}
 .mdot{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--blue);pointer-events:none;opacity:0;transition:opacity 1.2s var(--ease);transform:scale(var(--ui,1));
   box-shadow:0 0 0 2.5px #fff,0 0 0 9px color-mix(in srgb,var(--blue) 24%,transparent),0 2px 6px rgba(0,0,0,.35)}
 .mdot.on{opacity:1}
+.mdest{position:absolute;width:15px;height:15px;margin:-7.5px 0 0 -7.5px;border-radius:50%;box-sizing:border-box;border:4px solid var(--blue);background:#fff;pointer-events:none;opacity:0;transition:opacity 1.2s var(--ease);transform:scale(var(--ui,1));
+  box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.mdest.on{opacity:1}
 .maddr{position:absolute;pointer-events:none;opacity:0;transition:opacity 1.2s var(--ease);font-size:calc(12.5px*var(--ui,1));font-weight:600;line-height:calc(16px*var(--ui,1));color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   text-shadow:0 0 6px var(--edge),0 0 2px var(--edge)}
 .maddr.on{opacity:.92}
+.maddr{display:flex;flex-direction:column}
+.maddr span{overflow:hidden;text-overflow:ellipsis}
+.maddr .mnav{color:var(--blue);font-weight:700}
+.root.light .maddr .mnav{color:#0060df}
 .info .credit{grid-column:1 / -1;margin:0;font-size:10px;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .root.info-side .info .credit,.root.narrow .info .credit{white-space:normal}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation-duration:.01ms!important}}
