@@ -241,9 +241,10 @@ const mkFleetDE = () => {
     ['sensor.fahrmodus_zustand', 'drive_state_shift_state', q.get('drive') ? 'd' : 'p', {}],
     ['sensor.geschwindigkeit', 'drive_state_speed', q.get('drive') ? '52' : '0.0', { unit_of_measurement: 'km/h' }],
     ['device_tracker.' + Y + 'route', 'route', 'unknown', {}],
-    ['device_tracker.' + Y + 'standort', 'location', q.get('loc') || 'home', {}],
+    // an invented position (a field in the middle of nowhere), never a real one; ?nogps=1: a tracker without coordinates
+    ['device_tracker.' + Y + 'standort', 'location', q.get('loc') || 'home', q.get('nogps') ? {} : { latitude: +q.get('lat') || 50.0004, longitude: +q.get('lon') || 10.0007, gps_accuracy: 8 }],
     ['binary_sensor.' + Y + 'status', 'state', q.get('asleep') ? 'off' : 'on', {}],
-    ['update.' + Y + 'update', 'vehicle_state_software_update_status', on('upd'), { installed_version: '2026.38.200', latest_version: q.get('upd') ? '2026.44.1' : '2026.38.200' }],
+    ['update.' + Y + 'update', 'vehicle_state_software_update_status', on('upd'), { installed_version: '2026.38.200', latest_version: q.get('upd') ? '2026.44.1' : '2026.38.200', release_summary: null, release_url: q.get('relurl') || null }],
     ['binary_sensor.' + Y + 'fahrertur_vorne', 'vehicle_state_df', on('door'), {}],
     ['binary_sensor.' + Y + 'fahrertur_hinten', 'vehicle_state_dr', on('doors'), {}],
     ['binary_sensor.' + Y + 'beifahrertur_vorne', 'vehicle_state_pf', on('doors'), {}],
@@ -305,6 +306,63 @@ async function callWS(msg) {
   }
   return out;
 }
+// Map tiles for the mini-map, as Home Assistant's map_tiles proxy would serve them: every request gets the same invented
+// vector tile (a street grid, a main road, a railway, a river, a park, houses), written here with a tiny protobuf writer.
+// No network and no real place. ?mapfail=1: the proxy does not exist (older Home Assistant). window.__fetch lists the requests.
+const pb = () => { const a = [], v = n => { n = Math.floor(n); while (n > 127) { a.push((n % 128) | 128); n = Math.floor(n / 128); } a.push(n); };
+  const msg = (f, bytes) => { v(f * 8 + 2); v(bytes.length); for (const x of bytes) a.push(x); };
+  return { a, v, msg, tag: (f, wt) => v(f * 8 + wt), str: (f, s) => msg(f, new TextEncoder().encode(s)) }; };
+const zz = n => (n < 0 ? -2 * n - 1 : 2 * n);
+function mvtLayer(name, feats) {   // feats: [{ type: 2 line | 3 polygon, props, paths: [[x, y, x, y, …]] }] in tile units (0…4096)
+  const L = pb(), keys = [], vals = [], ki = new Map(), vi = new Map(); L.str(1, name);
+  for (const f of feats) {
+    const F = pb(), tags = pb(), G = pb(); let cx = 0, cy = 0;
+    for (const [k, val] of Object.entries(f.props || {})) {
+      if (!ki.has(k)) { ki.set(k, keys.length); keys.push(k); }
+      const id = typeof val + ':' + val; if (!vi.has(id)) { vi.set(id, vals.length); vals.push(val); }
+      tags.v(ki.get(k)); tags.v(vi.get(id));
+    }
+    for (const p of f.paths) {
+      G.v(9); G.v(zz(p[0] - cx)); G.v(zz(p[1] - cy)); cx = p[0]; cy = p[1];
+      G.v((p.length / 2 - 1) * 8 + 2); for (let i = 2; i < p.length; i += 2) { G.v(zz(p[i] - cx)); G.v(zz(p[i + 1] - cy)); cx = p[i]; cy = p[i + 1]; }
+      if (f.type === 3) G.v(15);
+    }
+    F.msg(2, tags.a); F.tag(3, 0); F.v(f.type); F.msg(4, G.a); L.msg(2, F.a);
+  }
+  keys.forEach(k => L.str(3, k));
+  vals.forEach(val => { const V = pb(); if (typeof val === 'string') V.str(1, val); else { V.tag(7, 0); V.v(val ? 1 : 0); } L.msg(4, V.a); });
+  L.tag(5, 0); L.v(4096);
+  return L.a;
+}
+function fakeTile() {
+  const E = 4096, B = 512, rect = (x, y, w, h) => [x, y, x + w, y, x + w, y + h, x, y + h], streets = [], houses = [];
+  const river = y => y > 2650 && y < 3500, park = (x, y) => x >= B && x < 3 * B && y >= B && y < 2 * B;
+  for (let i = 0; i < E / B; i++) {
+    const c = i * B + B / 2;
+    streets.push({ type: 2, props: { kind: i === 4 ? 'primary' : i === 2 ? 'tertiary' : 'residential' }, paths: [[c, 0, c, E]] });
+    streets.push({ type: 2, props: { kind: i === 3 ? 'secondary' : 'residential' }, paths: [[0, c, E, c]] });
+    for (let j = 0; j < E / B; j++) for (const [dx, dy] of [[70, 70], [300, 80], [80, 300], [290, 290]]) {
+      const x = i * B + B / 2 + dx, y = j * B + B / 2 + dy; if (x + 150 < E && y + 120 < E && !river(y) && !river(y + 120) && !park(x, y)) houses.push({ type: 3, paths: [rect(x, y, 140, 110)] });
+    }
+  }
+  streets.push({ type: 2, props: { kind: 'rail', rail: true }, paths: [[0, 2440, 1365, 2500, 2730, 2380, E, 2440]] });
+  streets.push({ type: 2, props: { kind: 'footway' }, paths: [[600, 620, 900, 900, 1400, 760]] });
+  const T = pb();
+  T.msg(3, mvtLayer('land', [{ type: 3, props: { kind: 'park' }, paths: [rect(B + 60, B + 60, 2 * B - 120, B - 120)] }]));
+  T.msg(3, mvtLayer('water_polygons', [{ type: 3, props: { kind: 'river' }, paths: [[0, 3000, 1365, 3150, 2730, 2850, E, 3000, E, 3260, 2730, 3110, 1365, 3410, 0, 3260]] }]));
+  T.msg(3, mvtLayer('street_polygons', [{ type: 3, props: { kind: 'pedestrian' }, paths: [rect(2100, 1860, 180, 150)] }]));
+  T.msg(3, mvtLayer('buildings', houses));
+  T.msg(3, mvtLayer('streets', streets));
+  T.msg(3, mvtLayer('place_labels', [{ type: 2, props: { kind: 'village' }, paths: [[10, 10, 20, 20]] }]));   // a layer the card does not read
+  return new Uint8Array(T.a);
+}
+const TILE = fakeTile(), fetchLog = []; window.__fetch = fetchLog;
+async function fetchWithAuth(path) {
+  fetchLog.push(path);
+  if (typeof window.__tiles === 'function') return window.__tiles(path);   // a page script may serve the tiles itself (to try real ones locally)
+  if (q.get('mapfail') || !/^\/api\/map_tiles\/vector\/\d+\/\d+\/\d+\.mvt$/.test(path)) return { ok: false, status: 404 };
+  return { ok: true, status: 200, arrayBuffer: async () => TILE.buffer.slice(0) };
+}
 // ?lag=segundos: atraso da Tesla Custom a mostrar o novo estado do clima (no mockup, 30 s com a opção Tesla Custom)
 let LAG = (+q.get('lag') || 0) * 1000, lagT;
 window.__calls = log;
@@ -338,7 +396,7 @@ function push() {
       ...(INTEG === 'teslamate' || INTEG === 'fleet_tm' ? { [TM]: { id: TM, name: 'K.I.T.T.', name_by_user: null, manufacturer: 'Tesla', model: 'Model 3 LR' } } : {}) },
     locale: { language: LANG }, language: LANG, themes: { darkMode: q.get('theme') !== 'light' },
     formatEntityState: s => s.state === 'home' ? (isPT() ? 'Casa' : isDE() ? 'Zuhause' : 'Home') : s.state,
-    callWS,
+    callWS, fetchWithAuth,
     callService: async (d, s, data) => {
       log.push([d, s, data]); await new Promise(r => setTimeout(r, 500));
       const id = data.entity_id, cur = states[id]; if (!cur) return;
@@ -369,7 +427,12 @@ card.setConfig({ car_model: MODEL, color: q.get('color') || 'pearl_white', inter
   // ?ro=1 read-only · ?info=security,charging (or none) · ?ip=side|bottom · ?cfglang=de (the card's own language option) · ?nomenu=1 no controls at all
   ...(q.get('ro') ? { readonly: true } : {}), ...(q.get('info') ? { info: q.get('info') === 'none' ? false : q.get('info').split(',') } : {}), ...(q.get('ip') ? { info_position: q.get('ip') } : {}),
   ...(q.get('cfglang') ? { language: q.get('cfglang') } : {}), ...(q.get('nomenu') ? { menu: [], shortcuts: [] } : {}), ...(q.get('fps') ? { fps: +q.get('fps') } : {}),
-  ...(q.get('plate') ? { plate: q.get('plate'), plate_country: q.get('platec') || '' } : {}) });   // ?plate=GF%20T%202026E&platec=D
+  ...(q.get('plate') ? { plate: q.get('plate'), plate_country: q.get('platec') || '' } : {}),   // ?plate=GF%20T%202026E&platec=D
+  // mini-map: ?map=0|1 (default: on in read-only mode) · ?mappos=bottom-left · ?mapspan=800 (metres)
+  ...(q.get('notes') ? { release_notes: q.get('notes') === '1' } : {}),   // ?notes=0: the software version is not a link
+  ...(q.get('map') ? { map: q.get('map') === '1' } : {}), ...(q.get('mappos') ? { map_position: q.get('mappos') } : {}), ...(q.get('mapspan') ? { map_span: +q.get('mapspan') } : {}) });
+// for tests: change a state (and its attributes) as Home Assistant would, e.g. __set('device_tracker.car_model_y_standort', null, { latitude: 50.001 })
+window.__set = (id, state, attrs) => { const cur = states[id]; if (!cur) return false; states[id] = { ...cur, state: state == null ? cur.state : state, attributes: { ...cur.attributes, ...(attrs || {}) } }; push(); return true; };
 push();
 document.getElementById('app').appendChild(card);
 window.__card = card;

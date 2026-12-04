@@ -246,6 +246,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .ir{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:12.5px;line-height:19px}
 .ir .k{flex:0 1 auto;min-width:0;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ir .v{flex:none;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+a.ir{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+a.ir .v{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;text-decoration-color:var(--fg3)}   /* a link, without taking room from the label */
+a.ir:active .v{opacity:.6}
 .ir.dim .v{color:var(--fg2);font-weight:500}
 .ir.warn .v{color:var(--orange)} .ir.ok .v{color:var(--green)} .ir.hl .v{color:var(--blue)}
 .isum{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;line-height:20px;margin-bottom:3px}
@@ -255,6 +258,12 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .root.light .ir.warn .v,.root.light .isum.warn{color:#b25400}
 .root.light .ir.ok .v,.root.light .isum.ok{color:#1d8a3e}
 .root.light .ir.hl .v{color:#0060df}
+/* ---------- mini-map: a faint schematic of where the car is, behind the 3D canvas ---------- */
+.mmap{position:absolute;pointer-events:none;opacity:0;transition:opacity 1.2s var(--ease)}.mmap.on{opacity:1}
+.mosm{position:absolute;font-size:9px;line-height:1;letter-spacing:.2px;color:var(--fg3);white-space:nowrap}
+.mdot{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--blue);pointer-events:none;opacity:0;transition:opacity 1.2s var(--ease);
+  box-shadow:0 0 0 2.5px #fff,0 0 0 9px color-mix(in srgb,var(--blue) 24%,transparent),0 2px 6px rgba(0,0,0,.35)}
+.mdot.on{opacity:1}
 .info .credit{grid-column:1 / -1;margin:0;font-size:10px;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .root.info-side .info .credit,.root.narrow .info .credit{white-space:normal}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation-duration:.01ms!important}}

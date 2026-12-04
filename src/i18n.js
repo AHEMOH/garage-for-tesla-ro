@@ -34,6 +34,9 @@ const STR = {
     i_location: 'Location', i_status: 'Status', i_asof: 'As of', i_online: 'Online', i_odo: 'Odometer', i_software: 'Software', i_update: 'Update', i_available: 'Available',
     ed_info: 'Info panel sections', ed_info_position: 'Info panel position', ip_auto: 'Automatic', ip_side: 'Beside the car', ip_bottom: 'Below the car',
     model_changed: 'modified', ed_plate: 'Licence plate (optional)', ed_plate_country: 'Country letter in the blue EU band (optional, e.g. D)',
+    map_credit: 'Map', ed_map: 'Mini-map of where the car is', ed_map_help: 'A faint street plan in a corner, drawn from the map data Home Assistant itself provides (2026.11 or newer). It shows where the car is parked.',
+    ed_map_position: 'Position of the mini-map', mp_br: 'Bottom right', mp_bl: 'Bottom left', mp_tr: 'Top right', mp_tl: 'Top left',
+    i_notes: 'Release notes (opens notateslaapp.com)', ed_release_notes: 'Software version links to its release notes', ed_release_notes_help: 'A tap opens the page of that version on notateslaapp.com in a new tab (English).',
   },
   pt: {
     sc_climate: 'Clima', sc_windows: 'Janelas', sec_security: 'Segurança', sec_climate: 'Clima', sec_charging: 'Carregamento', sec_access: 'Portas e janelas', sec_actions: 'Ações rápidas',
@@ -94,6 +97,9 @@ const STR = {
     i_location: 'Standort', i_status: 'Status', i_asof: 'Stand', i_online: 'Online', i_odo: 'Kilometer', i_software: 'Software', i_update: 'Update', i_available: 'Verfügbar',
     ed_info: 'Abschnitte im Info-Panel', ed_info_position: 'Position des Info-Panels', ip_auto: 'Automatisch', ip_side: 'Neben dem Auto', ip_bottom: 'Unter dem Auto',
     model_changed: 'verändert', ed_plate: 'Kennzeichen (optional)', ed_plate_country: 'Länderbuchstabe im blauen EU-Feld (optional, z. B. D)',
+    map_credit: 'Karte', ed_map: 'Mini-Karte mit dem Standort des Autos', ed_map_help: 'Ein blasser Straßenplan in einer Ecke, gezeichnet aus den Kartendaten, die Home Assistant selbst bereitstellt (ab 2026.11). Sie zeigt, wo das Auto steht.',
+    ed_map_position: 'Position der Mini-Karte', mp_br: 'Unten rechts', mp_bl: 'Unten links', mp_tr: 'Oben rechts', mp_tl: 'Oben links',
+    i_notes: 'Versionshinweise (öffnet notateslaapp.com)', ed_release_notes: 'Software-Version verlinkt auf die Versionshinweise', ed_release_notes_help: 'Ein Tippen öffnet die Seite dieser Version auf notateslaapp.com in einem neuen Tab (englisch).',
   },
 };
 

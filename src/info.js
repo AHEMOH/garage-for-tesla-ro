@@ -117,9 +117,10 @@ function rowsFor(c, sec) {
     add(t('i_odo'), val('odometer', 0));
     const up = c._ok('update');
     if (up) {
-      const a = up.attributes || {};
-      if (a.installed_version) add(t('i_software'), a.installed_version);
-      if (up.state === 'on') add(t('i_update'), a.latest_version && a.latest_version !== a.installed_version ? a.latest_version : t('i_available'), 'hl');
+      const a = up.attributes || {}, newer = a.latest_version && a.latest_version !== a.installed_version;
+      const link = c._config.release_notes !== false;   // release_notes: false = the version is plain text, not a link
+      if (a.installed_version) { add(t('i_software'), a.installed_version); if (link) rows[rows.length - 1].href = notesUrl(a.installed_version, newer ? '' : a.release_url); }
+      if (up.state === 'on') { add(t('i_update'), newer ? a.latest_version : t('i_available'), 'hl'); if (link && newer) rows[rows.length - 1].href = notesUrl(a.latest_version, a.release_url); }
     }
   }
   return { sum, rows };
@@ -133,9 +134,21 @@ function chargePlace(c, ci) {
   return loc && loc.state === 'home' ? c._t('home') : c._t('i_ac_other');
 }
 
+// What is new in a software version: Home Assistant has the version number only (the Tesla integrations deliver no
+// release notes), so the row links to the page of that version on Not a Tesla App. If the integration does name a page
+// of its own (release_url of the update entity), that one is used. A plain link: nothing is loaded until it is tapped.
+const NOTES = 'https://www.notateslaapp.com/software-updates/version/{v}/release-notes';
+export function notesUrl(version, own) {
+  if (typeof own === 'string' && /^https:\/\/\S+$/.test(own)) return own;
+  const v = String(version == null ? '' : version).trim().split(/\s+/)[0];   // "2026.38.200 0a1b2c3d" → the number without the build
+  return /^20\d\d\.\d{1,3}(\.\d{1,4}){0,3}$/.test(v) ? NOTES.replace('{v}', v) : '';
+}
+
 export function infoHtml(c, sec) {
   const { sum, rows } = rowsFor(c, sec);
   if (!rows.length) return '';
-  return (sum ? `<div class="isum ${sum.tone}"><ha-icon icon="${sum.icon}"></ha-icon><span>${esc(sum.text)}</span></div>` : '')
-    + rows.map(r => `<div class="ir ${r.tone}"><span class="k">${esc(r.k)}</span><span class="v">${esc(r.v)}</span></div>`).join('');
+  const row = r => r.href
+    ? `<a class="ir lnk ${r.tone}" href="${esc(r.href)}" target="_blank" rel="noopener noreferrer" title="${esc(c._t('i_notes'))}"><span class="k">${esc(r.k)}</span><span class="v">${esc(r.v)}</span></a>`
+    : `<div class="ir ${r.tone}"><span class="k">${esc(r.k)}</span><span class="v">${esc(r.v)}</span></div>`;
+  return (sum ? `<div class="isum ${sum.tone}"><ha-icon icon="${sum.icon}"></ha-icon><span>${esc(sum.text)}</span></div>` : '') + rows.map(row).join('');
 }

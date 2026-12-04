@@ -62,10 +62,18 @@ async def main(out):
     os.makedirs(out, exist_ok=True)
     async with async_playwright() as p:
         b = await (p.chromium.launch(channel='chrome', args=['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist']) if sys.platform == 'win32' else p.chromium.launch(executable_path='/usr/bin/google-chrome', args=ARGS))
-        errors = []
+        errors, outside = [], []
+
+        # nothing may leave the test server: every other address is refused and noted (a tapped link would be one)
+        async def guard(route):
+            u = route.request.url
+            if u.startswith(('http://localhost:8765/', 'data:', 'blob:')): await route.continue_()
+            else: outside.append(u); await route.abort()
 
         async def page(qs, w=800, h=640, wait=6500):
-            pg = await b.new_page(viewport={'width': w, 'height': h}, device_scale_factor=1)
+            ctx = await b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=1)
+            await ctx.route('**/*', guard)
+            pg = await ctx.new_page()
             pg.on('pageerror', lambda e: errors.append(f'{qs}: {e}'))
             await pg.goto(URL + qs)
             await pg.wait_for_function('() => window.__card && window.__card._scene && window.__card._scene.G && window.__card._scene.G.ready', timeout=60000)
@@ -80,6 +88,17 @@ async def main(out):
         print('1. Read-only, parked (800 x 640): zero service calls')
         pg = await page(RO)
         v = await pg.evaluate(LOOK)
+        # the software version is the one thing that can be tapped: a plain link to the release notes of that version
+        NOTES = 'https://www.notateslaapp.com/software-updates/version/%s/release-notes'
+        LINKS = "() => [...window.__card.shadowRoot.querySelectorAll('.info .ir')].filter(e => e.tagName === 'A').map(e => [e.querySelector('.k').textContent, e.getAttribute('href'), e.target, e.rel])"
+        links = await pg.evaluate(LINKS)
+        check('the software row links to the release notes of the installed version, in a new tab', links == [['Software', NOTES % '2026.38.200', '_blank', 'noopener noreferrer']], links)
+        outside.clear()
+        box = await pg.evaluate("() => { const r = window.__card.shadowRoot.querySelector('.info a.ir').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }")
+        await pg.mouse.click(box[0], box[1]); await pg.wait_for_timeout(800)
+        check('a tap opens that page and nothing else; the dashboard stays', outside == [NOTES % '2026.38.200'] and pg.url.startswith(URL), (outside, pg.url))
+        check('no map and no map request unless map: true', await pg.evaluate("() => window.__fetch.length === 0 && !window.__card.$.mmap.classList.contains('on') && !window.__card.$.mdot.classList.contains('on')"))
+        check('no map credit without the map', 'OpenStreetMap' not in v['credit'], v['credit'])
         # real mouse clicks on every tag and in the middle of the panel
         for box in await pg.evaluate("() => [...window.__card.shadowRoot.querySelectorAll('.tag .pill, .info .ir')].map(e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })"):
             await pg.mouse.click(box[0], box[1])
@@ -145,6 +164,8 @@ async def main(out):
         check('asleep, with the time of the last reading', 'Status=Schläft' in v['secs']['vehicle'] and bool(stand) and re.fullmatch(r'Stand=\d\d:\d\d', stand[0]) is not None, v['secs']['vehicle'])
         check('nothing cut off in the panel', not v['cut'], v['cut'])
         check('update row and installed version', 'Update=2026.44.1' in v['secs']['vehicle'] and 'Software=2026.38.200' in v['secs']['vehicle'], v['secs']['vehicle'])
+        links = await pg.evaluate(LINKS)
+        check('each of the two versions links to its own release notes', [l[:2] for l in links] == [['Software', NOTES % '2026.38.200'], ['Update', NOTES % '2026.44.1']], links)
         check('person in car and sentry on', 'Person im Auto=Ja' in v['secs']['security'] and 'Wächter=An' in v['secs']['security'], v['secs']['security'])
         await shot(pg, 'ro_800x640_asleep'); await pg.close()
 
@@ -226,6 +247,100 @@ async def main(out):
         check('models without pieces are untouched (Model 3: orange pulse only)', v['parts'] == {} and v['plates'] == [] and v['covers'] == 0, v)
         await pg.close()
 
+        print('6c. Release notes link: options')
+        pg = await page(RO + '&notes=0', wait=2500)
+        v = await pg.evaluate(LOOK)
+        check('release_notes: false leaves the version as plain text', await pg.evaluate(LINKS) == [] and 'Software=2026.38.200' in v['secs']['vehicle'], v['secs']['vehicle'])
+        await pg.close()
+        pg = await page(RO + '&relurl=https://example.org/notes', wait=2500)
+        check('a release page named by the integration itself is preferred', [l[1] for l in await pg.evaluate(LINKS)] == ['https://example.org/notes'])
+        bad = await pg.evaluate("""() => { const up = window.__card._ent('update'); const out = [];
+          for (const v of ['javascript:alert(1)', '2026.38.200"><b>', '../../x', '', 'abc']) { window.__set(up, null, { installed_version: v, latest_version: v, release_url: 'javascript:alert(1)' });
+            out.push([...window.__card.shadowRoot.querySelectorAll('.info a.ir')].map(e => e.getAttribute('href'))); }
+          window.__set(up, null, { installed_version: '2026.38.200 0a1b2c3d', latest_version: '2026.38.200 0a1b2c3d', release_url: null });
+          out.push([...window.__card.shadowRoot.querySelectorAll('.info a.ir')].map(e => e.getAttribute('href'))); return out; }""")
+        check('no link from anything that is not a version number; a build suffix is dropped', bad == [[], [], [], [], [], [NOTES % '2026.38.200']], bad)
+        await pg.close()
+
+        print('6d. Mini-map (map: true)')
+        MAP = """() => { const c = window.__card, m = c._mini, cv = m.canvas, el = c.$.mmap, g = cv.getContext('2d');
+          const d = cv.width ? g.getImageData(0, 0, cv.width, cv.height).data : [], a = (x, y) => d[(Math.round(y) * cv.width + Math.round(x)) * 4 + 3];
+          let ink = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 8) ink++;
+          const R = e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.right, r.bottom].map(Math.round); }, dot = R(c.$.mdot), osm = el.querySelector('.mosm');
+          return { on: el.classList.contains('on'), dotOn: c.$.mdot.classList.contains('on'), opacity: +getComputedStyle(el).opacity, box: c._mapBox, rect: R(el), draws: m.draws, share: d.length ? ink / (d.length / 4) : 0,
+            corners: d.length ? [a(0, 0), a(cv.width - 1, 0), a(0, cv.height - 1)] : [], centre: d.length && c._mapBox ? a(c._mapBox.ax * (cv.width - 1), c._mapBox.ay * (cv.height - 1)) : -1,
+            dot: [(dot[0] + dot[2]) / 2, (dot[1] + dot[3]) / 2], info: R(c.$.info), hdr: R(c.$.hdr), stage: R(c.$.stage), menu: R(c.$.menu), foot: R(c.$.foot), osm: osm.textContent, osmBox: R(osm), fetch: window.__fetch.slice(),
+            credit: (c.shadowRoot.querySelector('.info .credit') || c.shadowRoot.querySelector('.scredit')).textContent, behind: !!(el.compareDocumentPosition(c.$.canvas) & Node.DOCUMENT_POSITION_FOLLOWING),
+            gl: c._scene && !c._scene.failed && c.$.canvas === c._scene.renderer.domElement }; }"""
+        TILE = re.compile(r'^/api/map_tiles/vector/14/\d+/\d+\.mvt$')
+        inside = lambda p, r: r[0] <= p[0] <= r[2] and r[1] <= p[1] <= r[3]
+        pg = await page(RO + '&map=1')
+        m = await pg.evaluate(MAP)
+        check('map and marker are shown', m['on'] and m['dotOn'] and m['opacity'] > .95, m)
+        check('one picture, from at most four tiles of the Home Assistant proxy, each asked for once', m['draws'] == 1 and 1 <= len(m['fetch']) <= 4 and all(TILE.match(u) for u in m['fetch']) and len(set(m['fetch'])) == len(m['fetch']), (m['draws'], m['fetch']))
+        check('the picture has streets and houses in it, and runs out to nothing at its borders', .1 < m['share'] < .9 and max(m['corners']) < 8, (m['share'], m['corners']))
+        check('it lies behind the 3D canvas, which is still the car\'s', m['behind'] and m['gl'], (m['behind'], m['gl']))
+        check('bottom right of the free stage: the marker above the strip, the picture inside the stage', m['rect'][2] == m['stage'][2] and m['rect'][3] <= m['stage'][3] and m['rect'][0] > m['stage'][2] / 2 and m['dot'][1] < m['info'][1] - 30, (m['rect'], m['dot'], m['info'], m['stage']))
+        check('the marker is on free ground: not under the header, not under the panel', inside(m['dot'], m['stage']) and not inside(m['dot'], m['hdr']) and not inside(m['dot'], m['info']), (m['dot'], m['hdr'], m['info']))
+        check('"© OpenStreetMap" at the map and in the credit line; the model credit is still there', 'OpenStreetMap' in m['osm'] and 'OpenStreetMap' in m['credit'] and 'CC BY-NC' in m['credit'] and inside(m['osmBox'][:2], m['stage']), (m['osm'], m['credit']))
+        r = await pg.evaluate(POKE)
+        check('with the map: still no service call, and only the statistics read on the WebSocket', r['calls'] == 0 and all(t == 'recorder/statistics_during_period' for t in r['ws']) and len(r['ws']) <= 1, r)
+        await shot(pg, 'ro_800x640_map')
+        # what makes a new picture, and what does not
+        n = await pg.evaluate("""async () => { const c = window.__card, loc = c._ent('location'), lat = c._st('location').attributes.latitude, out = [], nap = () => new Promise(r => setTimeout(r, 400));
+          for (let i = 0; i < 20; i++) window.__set(loc); await nap(); out.push(c._mini.draws);                         // the same state again and again
+          window.__set(loc, null, { latitude: lat + 0.000004 }); await nap(); out.push(c._mini.draws);                   // half a metre
+          window.__set(loc, null, { latitude: lat + 0.0005 }); await nap(); out.push(c._mini.draws);                     // 55 m
+          c.setConfig({ ...c._config, theme: 'light' }); await nap(); out.push(c._mini.draws);                           // other theme
+          window.__set(c._ent('shift'), 'd'); await nap(); out.push(c._mini.draws, c._mini.key.split('|')[0]);                // driving: the wider view
+          window.__set(loc, 'unavailable'); await nap(); out.push(c._mini.draws, c.$.mmap.classList.contains('on'));          // tracker gone: the picture stays
+          return out; }""")
+        check('no new picture for the same state or half a metre; a new one after 55 m, for the other theme and for driving', n[:5] == [1, 1, 2, 3, 4] and n[5] == '1500', n)
+        check('a tracker that goes unavailable leaves the last picture', n[6:] == [4, True], n)
+        m = await pg.evaluate(MAP)
+        check('driving: still at most nine tiles in all, all from the proxy', len(m['fetch']) <= 9 and all(TILE.match(u) for u in m['fetch']), m['fetch'])
+        check('no service call from any of it', await pg.evaluate('() => window.__calls.length') == 0)
+        await pg.close()
+        pg = await page(RO.replace('theme=dark', 'theme=light') + '&map=1'); await shot(pg, 'ro_800x640_map_light'); await pg.close()
+        pg = await page(RO + '&map=1&chg=charging')
+        m = await pg.evaluate(MAP)
+        check('charging: map still shown (drawn again at most when the panel grew)', m['on'] and 1 <= m['draws'] <= 3, m['draws'])
+        await shot(pg, 'ro_800x640_map_charging'); await pg.close()
+        pg = await page(RO.replace('&h=640px', '&h=640px') + '&map=1', 1280, 640)
+        m = await pg.evaluate(MAP); v = await pg.evaluate(LOOK)
+        check('1280 px: the map is in the corner under the panel, the marker in the free part below it', 'info-side' in v['cls'] and m['on'] and m['dot'][1] > m['info'][3] and m['dot'][0] > m['info'][0] and m['rect'][2] <= m['stage'][2] and m['rect'][3] <= m['stage'][3], (m['dot'], m['info'], m['rect']))
+        check('1280 px: the picture ends before the car (transparent at its left border)', m['corners'][0] < 8 and m['corners'][2] < 8, m['corners'])
+        await shot(pg, 'ro_1280x640_map'); await pg.close()
+        pg = await page(RO + '&map=1', 1280, 800)
+        m = await pg.evaluate(MAP)
+        check('1280 x 800: map under the panel', m['on'] and m['dot'][1] > m['info'][3], (m['dot'], m['info']))
+        await shot(pg, 'ro_1280x800_map'); await pg.close()
+        for pos, want in (('bottom-left', lambda m: m['rect'][0] == m['stage'][0] and m['dot'][0] < m['stage'][2] / 3 and m['dot'][1] < m['info'][1] - 30),('top-right', lambda m: m['rect'][2] == m['stage'][2] and m['rect'][1] == m['stage'][1])):
+            pg = await page(RO + '&map=1&mappos=' + pos, wait=3000)
+            m = await pg.evaluate(MAP)
+            check('map_position: ' + pos, m['on'] and want(m), (m['rect'], m['stage'], m['info']))
+            await pg.close()
+        pg = await page(RO.replace('&h=640px', '') + '&map=1', 400, 800, wait=4000)
+        m = await pg.evaluate(MAP)
+        check('phone: map in the stage, not under the header', m['on'] and inside(m['dot'], m['stage']) and not inside(m['dot'], m['hdr']), (m['dot'], m['stage'], m['hdr']))
+        await pg.evaluate("() => { for (const e of [document.documentElement, document.body, document.getElementById('app')]) e.style.height = 'auto'; }")
+        await pg.wait_for_timeout(600)
+        await pg.screenshot(path=os.path.join(out, 'ro_400_phone_map.png'), full_page=True, timeout=180000); await pg.close()
+        # Home Assistant without map tiles (before 2026.11), and a car without coordinates
+        pg = await page(RO + '&map=1&mapfail=1', wait=3000)
+        n = await pg.evaluate("async () => { for (let i = 0; i < 10; i++) window.__set(window.__card._ent('location')); await new Promise(r => setTimeout(r, 500)); return window.__fetch.length; }")
+        m = await pg.evaluate(MAP)
+        check('no map tiles in Home Assistant: no map, no marker, one request and never another', not m['on'] and not m['dotOn'] and n == 1, (m['on'], n))
+        await pg.close()
+        pg = await page(RO + '&map=1&nogps=1', wait=3000)
+        m = await pg.evaluate(MAP)
+        check('no coordinates: no map and no request', not m['on'] and not m['dotOn'] and m['fetch'] == [], (m['on'], m['fetch']))
+        await pg.close()
+        pg = await page(DE + '&map=1', 1280, 800, wait=4000)
+        m = await pg.evaluate(MAP)
+        check('with the menu (not read-only) the map keeps clear of the menu and of the footer', m['on'] and m['rect'][2] <= m['menu'][0] and m['rect'][3] <= m['foot'][1] + 1 and inside(m['dot'], m['stage']), (m['rect'], m['menu'], m['foot']))
+        await shot(pg, 'normal_1280x800_map'); await pg.close()
+
         print('7. Without readonly')
         pg = await page(DE, 1280, 800)
         v = await pg.evaluate(LOOK)
@@ -245,6 +360,10 @@ async def main(out):
         await pg.close()
         await b.close()
         check('no page errors', not errors, errors)
+        # the test clicks every element, so every link of the card is "tapped" once: the credits, the feedback forms, the release notes
+        LINKS_OK = ('https://www.notateslaapp.com/software-updates/version/', 'https://example.org/notes', 'https://creativecommons.org/licenses/', 'https://sketchfab.com/3d-models/',
+                    'https://github.com/AHEMOH/garage-for-tesla-ro/issues/new?', 'https://www.openstreetmap.org/copyright')
+        check('nothing was requested outside the test server except the links that were clicked', all(u.startswith(LINKS_OK) for u in outside), sorted(set(u for u in outside if not u.startswith(LINKS_OK))))
 
     print('8. Source')
     src = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src')
@@ -252,6 +371,7 @@ async def main(out):
     check('callService exists once, in _call', sum(len(re.findall(r'callService', t)) for t in text.values()) == 1 and 'async _call(' in text['card.js'].split('callService')[0][-400:])
     check('callWS only in stats.js', [f for f, t in text.items() if 'callWS' in t] == ['stats.js'], [f for f, t in text.items() if 'callWS' in t])
     check('nothing asks Home Assistant to refresh the car (update_entity)', not any('update_entity' in t for t in text.values()))
+    check('the only HTTP request is for map tiles (fetchWithAuth only in minimap.js, no fetch or XMLHttpRequest elsewhere)', [f for f, t in text.items() if 'fetchWithAuth' in t] == ['minimap.js'] and not any(re.search(r'\bfetch\(|XMLHttpRequest|sendBeacon|new WebSocket', t) for t in text.values()), [f for f, t in text.items() if re.search(r'fetchWithAuth|\bfetch\(|XMLHttpRequest', t)])
 
     print('\n' + ('ALL CHECKS PASSED' if not fails else f'{len(fails)} CHECK(S) FAILED: ' + '; '.join(fails)))
     sys.exit(1 if fails else 0)

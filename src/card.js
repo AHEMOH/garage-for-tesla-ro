@@ -6,8 +6,9 @@ import { CarScene } from './scene.js';
 import { REPO, client, feedbackUrl } from './feedback.js';
 import { INFO_SECTIONS, INFO_TITLES, infoHtml } from './info.js';
 import { ChargeStats } from './stats.js';
+import { MiniMap } from './minimap.js';
 
-export const VERSION = '1.6.0-ro.1';
+export const VERSION = '1.6.0-ro.2';
 // Fork of Garage for Tesla (Diogo Pires, MIT): its own element name, so both cards can be installed side by side
 const TAG = 'garage-for-tesla-ro-card';
 const modelInfo = key => MODELS[key] || MODELS[DEFAULT_MODEL];
@@ -80,7 +81,9 @@ class GarageForTeslaCard extends HTMLElement {
     sr.innerHTML = `<style>${CSS}</style>
       <ha-card><div class="root dark">
         <section class="stage">
+          <div class="mmap"><canvas aria-hidden="true"></canvas><span class="mosm">© OpenStreetMap</span></div>
           <canvas aria-label="3D"></canvas>
+          <span class="mdot"></span>
           <div class="loading">…</div>
           <header class="hdr">
             <div class="name"></div>
@@ -104,7 +107,9 @@ class GarageForTeslaCard extends HTMLElement {
         <div class="scrim"><div class="sheet" role="alertdialog" aria-modal="true"><div class="hd"><span class="sic"><ha-icon></ha-icon></span><div class="m"><b></b><p></p></div></div><div class="bt"><button class="no"></button><button class="yes"></button></div></div></div>
       </div></ha-card>`;
     const $ = s => sr.querySelector(s);
-    this.$ = { root: $('.root'), stage: $('.stage'), canvas: $('canvas'), loading: $('.loading'), name: $('.name'), batt: $('.batt'), fill: $('.fill'), pct: $('.pct'), rng: $('.rng'),
+    // the mini-map lies in front of the stage's background and behind the 3D canvas (which is transparent): the car stands on top of it
+    this._mini = new MiniMap($('.mmap canvas'));
+    this.$ = { root: $('.root'), stage: $('.stage'), canvas: $('.stage > canvas'), mmap: $('.mmap'), mdot: $('.mdot'), loading: $('.loading'), name: $('.name'), batt: $('.batt'), fill: $('.fill'), pct: $('.pct'), rng: $('.rng'),
       status: $('.status'), temps: $('.temps'), alerts: $('.alerts'), tags: $('.tags'), odo: $('.odo'), shortcuts: $('.shortcuts'), tyres: $('.tyres'), menu: $('.menu'),
       scrim: $('.scrim'), toast: $('.toast'), foot: $('.foot'), scredit: $('.scredit'), info: $('.info'), hdr: $('.hdr') };
     this.$.scrim.querySelector('.no').onclick = () => this._closeConfirm(false);
@@ -166,12 +171,54 @@ class GarageForTeslaCard extends HTMLElement {
     const ih = float ? this.$.info.offsetHeight + 12 : 0;
     r.style.setProperty('--info-h', ih + 'px');
     for (const x of this._tagEls || []) x.el.style.setProperty('--h', (strip ? x.hc : x.h) + 'px');   // less room above the car: shorter stems
+    const right = narrow ? 0 : side ? this.$.info.offsetWidth + 16 : info || this._noMenu ? 0 : this.$.menu.offsetWidth + 16;   // what the panel or the menu covers on the right
     if (this._scene) {
       const hd = this.$.hdr;
-      const right = narrow ? 0 : side ? this.$.info.offsetWidth + 16 : info || this._noMenu ? 0 : this.$.menu.offsetWidth + 16;
       const top = narrow ? hd.offsetHeight + 40 : float ? Math.round(hd.offsetHeight * .45) : 0;
       this._scene.setInsets(this.$.foot.offsetHeight + 8 + ih, top, narrow, right, float ? { w: .88, h: .72 } : null);
     }
+    this._placeMap(side, ih, right);
+  }
+
+  // ---------- mini-map ----------
+  // map: true (default: off, because it shows where the car is, usually the home address). A schematic picture of the
+  // surroundings of the car, in a corner of the stage.
+  _mapOn() { return this._config.map === true; }
+  // Where the picture goes: map_position bottom-right (default), bottom-left, top-right, top-left of the free stage.
+  // With the info panel beside the car and room under it, "bottom-right" is that free corner under the panel.
+  _placeMap(side, ih, covered) {
+    const st = this.$.stage, sw = st.clientWidth, sh = st.clientHeight, el = this.$.mmap, pos = String(this._config.map_position || 'bottom-right');
+    if (!this._mapOn() || sw < 200 || sh < 200) { this._mapBox = null; this._mini.clear(); el.classList.remove('on'); this.$.mdot.classList.remove('on'); return; }
+    const right = pos.includes('right'), bottom = pos.includes('bottom'), p = this.$.info;
+    const pw = covered || 0, under = side ? sh - (p.offsetTop + p.offsetHeight) : 0;
+    const fh = bottom && !this.$.foot.classList.contains('empty') ? this.$.foot.offsetHeight : 0;   // shortcuts and tyre pressures stay clear
+    let b;
+    if (side && right && bottom && under >= 120) {
+      // under the panel: as wide as the panel and running out to the left; the car is in the middle of the free corner
+      const w = Math.min(sw, pw + 170), h = Math.min(sh, under + 70);
+      b = { x: sw - w, y: sh - h, w, h, ax: (w - pw / 2 - 8) / w, ay: (h - under / 2) / h, rx: .62, ry: .8 };
+    } else {
+      // in the corner of the free stage: strongest near the corner, fading towards the car. Over a strip of info the picture
+      // runs on a little behind its glass, so it does not end in a hard line above it.
+      const free = sw - (right ? pw : 0), s = Math.round(Math.min(300, Math.max(150, free * .44), (sh - ih - fh) * .7));
+      const ext = bottom && !fh ? Math.min(ih, 70) : 0, h = s + ext;
+      b = { x: right ? sw - pw - s : 0, y: bottom ? sh - ih - fh - s : 0, w: s, h, ax: right ? .68 : .32, ay: (bottom ? .72 : .3) * s / h, rx: .72, ry: .72 * s / h };
+    }
+    this._mapBox = b;
+    el.style.left = b.x + 'px'; el.style.top = b.y + 'px'; el.style.width = b.w + 'px'; el.style.height = b.h + 'px';
+    const osm = el.querySelector('.mosm');
+    osm.style.left = right ? '' : '10px'; osm.style.right = right ? '10px' : ''; osm.style.top = bottom ? '' : '6px'; osm.style.bottom = bottom ? '6px' : '';
+    this.$.mdot.style.left = (b.x + b.ax * b.w) + 'px'; this.$.mdot.style.top = (b.y + b.ay * b.h) + 'px';
+    this._renderMap();
+  }
+  // New picture only if something changed (MiniMap decides); the position is the one Home Assistant already has.
+  _renderMap() {
+    const b = this._mapBox, h = this._hass; if (!b || !h || !this._map) return;
+    const loc = this._ok('location'), a = (loc && loc.attributes) || {}, lat = parseFloat(a.latitude), lon = parseFloat(a.longitude);
+    const sh = this._ok('shift'), driving = !!sh && /^[drn]$/i.test(sh.state);
+    const span = +this._config.map_span > 0 ? +this._config.map_span : driving ? 1500 : 400;   // parked: the street; driving: the neighbourhood
+    const dark = this._dark() || this.$.stage.classList.contains('vivid');   // a strong paint colours the stage even in the light theme: light ink there too
+    this._mini.update(h, { lat, lon, span, dark, w: b.w, h: b.h, ax: b.ax, ay: b.ay, rx: b.rx, ry: b.ry }, on => { this.$.mmap.classList.toggle('on', on); this.$.mdot.classList.toggle('on', on); });
   }
   // nothing to control (no menu entries): the menu and its button go away and the car is centred in the whole card
   _setNoMenu(none) {
@@ -261,14 +308,14 @@ class GarageForTeslaCard extends HTMLElement {
       return;
     }
     // reconstrói menu/atalhos só quando muda a estrutura
-    const sk = JSON.stringify([this._device, this._map, c.menu, c.shortcuts, c.entities, lang(h, c.language), !!c.readonly, c.info, c.info_position]);
+    const sk = JSON.stringify([this._device, this._map, c.menu, c.shortcuts, c.entities, lang(h, c.language), !!c.readonly, c.info, c.info_position, c.map, c.map_position]);
     const rebuilt = sk !== this._structKey;
     if (rebuilt) { this._structKey = sk; this._buildMenu(); this._buildShortcuts(); this._buildTags(); this._buildInfo(); }
     this._renderHeader();
     const footChanged = this._renderFoot();
     this._rows.forEach(r => r.update()); this._scs.forEach(s => s.update()); this._tagEls.forEach(x => x.update());
     const infoChanged = this._renderInfo();
-    if (rebuilt || footChanged || infoChanged) this._layout();
+    if (rebuilt || footChanged || infoChanged) this._layout(); else this._renderMap();
     this._syncScene();
   }
 
@@ -565,7 +612,7 @@ class GarageForTeslaCard extends HTMLElement {
   }
   _creditHtml(sep) {
     const mc = modelInfo(this._config.car_model).credit;
-    return `Garage for Tesla ${VERSION} · ${esc(this._t('not_affiliated'))}${sep}${esc(this._t('model_credit'))}: <a href="${esc(mc.url)}" target="_blank" rel="noopener">“${esc(mc.title)}”</a> · ${esc(mc.author)} · <a href="${esc(mc.licenseUrl)}" target="_blank" rel="noopener">${esc(mc.license)}</a>${mc.changed ? ' · ' + esc(this._t('model_changed')) : ''}`;
+    return `Garage for Tesla ${VERSION} · ${esc(this._t('not_affiliated'))}${sep}${esc(this._t('model_credit'))}: <a href="${esc(mc.url)}" target="_blank" rel="noopener">“${esc(mc.title)}”</a> · ${esc(mc.author)} · <a href="${esc(mc.licenseUrl)}" target="_blank" rel="noopener">${esc(mc.license)}</a>${mc.changed ? ' · ' + esc(this._t('model_changed')) : ''}${this._mapOn() ? ` · ${esc(this._t('map_credit'))}: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>` : ''}`;
   }
 
   // sugestões e problemas: duas ligações no fim do menu, que abrem um formulário no GitHub
