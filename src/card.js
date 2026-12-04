@@ -50,6 +50,8 @@ class GarageForTeslaCard extends HTMLElement {
     const reload = this._built && mkey(this._config) !== mkey(config);
     this._config = Object.assign({ color: 'pearl_white', theme: 'auto' }, config);
     this._structKey = null;
+    // read-only: drop anything still waiting to be sent (temperature debounce, open confirmation, optimistic states)
+    if (this._readonly()) { clearTimeout(this._tempT); this._pendTemp = null; this._pending = null; this._optim = {}; this._busy.clear(); if (this.$) this.$.scrim.classList.remove('show'); }
     if (reload) this._reloadModel();
     if (this._hass) this._render();
   }
@@ -160,6 +162,9 @@ class GarageForTeslaCard extends HTMLElement {
     return h >= 480 ? h + 'px' : null;
   }
 
+  // readonly: true → the card only shows the car. No menu, no shortcuts, no dialogs, and no service call can leave the card (see _call).
+  _readonly() { return !!(this._config && this._config.readonly); }
+
   // ---------- dados ----------
   _ent(key) { const o = this._config.entities && this._config.entities[key]; return o || this._map[key]; }
   _st(key) {
@@ -197,7 +202,7 @@ class GarageForTeslaCard extends HTMLElement {
       for (const k of Object.keys(m)) if (SLOTS[k].kind === 'info') this._map[k] = m[k];
     }
     const dark = this._dark(), paint = this._paint(), bg = bgFor(paint, dark), r = this.$.root;
-    r.classList.toggle('dark', dark); r.classList.toggle('light', !dark);
+    r.classList.toggle('dark', dark); r.classList.toggle('light', !dark); r.classList.toggle('ro', this._readonly());
     r.style.setProperty('--center', bg.center); r.style.setProperty('--mid', bg.mid); r.style.setProperty('--edge', bg.edge);
     this.$.stage.classList.toggle('vivid', !!bg.vivid);
     if (this._scene && !this._scene.failed) { this._scene.setTheme(dark); this._scene.setPaint(paint); this._scene.setInterior(c.interior === 'black' ? 'black' : 'white'); this._scene.setFloorVivid && this._scene.setFloorVivid(!dark && !!bg.vivid); }
@@ -208,7 +213,7 @@ class GarageForTeslaCard extends HTMLElement {
       return;
     }
     // reconstrói menu/atalhos só quando muda a estrutura
-    const sk = JSON.stringify([this._device, this._map, c.menu, c.shortcuts, c.entities, lang(h)]);
+    const sk = JSON.stringify([this._device, this._map, c.menu, c.shortcuts, c.entities, lang(h), !!c.readonly]);
     if (sk !== this._structKey) { this._structKey = sk; this._buildMenu(); this._buildShortcuts(); this._buildTags(); this._layout(); }
     this._renderHeader(); this._renderFoot();
     this._rows.forEach(r => r.update()); this._scs.forEach(s => s.update()); this._tagEls.forEach(x => x.update());
@@ -343,21 +348,26 @@ class GarageForTeslaCard extends HTMLElement {
   // ---------- etiquetas 3D ----------
   _buildTags() {
     const box = this.$.tags; box.innerHTML = ''; this._tagEls = [];
+    const ro = this._readonly();
     const add = (anchor, key, opts) => {
       if (!this._ent(key)) return;
       const el = document.createElement('div'); el.className = 'tag' + (opts.round ? ' round' : ''); el.style.setProperty('--h', (opts.h || 34) + 'px');
-      el.innerHTML = `<span class="stem"></span><span class="dot"></span><button class="pill"><ha-icon></ha-icon>${opts.round ? '' : '<span class="t"><b></b><small></small></span>'}</button>`;
-      const btn = el.querySelector('.pill');
-      btn.onclick = () => this._act(key);
+      // read-only: a plain label, not a button (nothing to press, nothing to focus)
+      const pill = ro ? 'div' : 'button';
+      el.innerHTML = `<span class="stem"></span><span class="dot"></span><${pill} class="pill"><ha-icon></ha-icon>${opts.round ? '' : '<span class="t"><b></b><small></small></span>'}</${pill}>`;
+      if (!ro) el.querySelector('.pill').onclick = () => this._act(key);
       box.appendChild(el);
       const x = { el, anchor, update: () => opts.update(el, this._st(key)) };
       this._tagEls.push(x); return x;
     };
-    add('lock', 'lock', { round: true, h: 30, update: (el, s) => {
-      const locked = s && s.state === 'locked';
-      el.querySelector('ha-icon').setAttribute('icon', locked ? 'mdi:lock' : 'mdi:lock-open-variant');
-      el.classList.toggle('warn', !!s && !locked);
-      el.querySelector('.pill').setAttribute('aria-label', this._t('lock') + ': ' + this._t(locked ? 'locked' : 'unlocked'));
+    // read-only: the lock says "Locked"/"Unlocked" in words (as a button it is just the padlock)
+    add('lock', 'lock', { round: !ro, h: 30, update: (el, s) => {
+      const known = !!s && !BAD.has(s.state), locked = known && s.state === 'locked';
+      el.querySelector('ha-icon').setAttribute('icon', locked || !known ? 'mdi:lock' : 'mdi:lock-open-variant');
+      el.classList.toggle('warn', known && !locked);
+      const txt = known ? this._t(locked ? 'locked' : 'unlocked') : '';
+      el.querySelector('.pill').setAttribute('aria-label', this._t('lock') + (txt ? ': ' + txt : ''));
+      const b = el.querySelector('b'); if (b) { b.textContent = this._t('lock'); el.querySelector('small').textContent = txt; }
     } });
     const cover = (k, label, icon) => (el, s) => {
       const open = s && s.state === 'open';
@@ -396,6 +406,7 @@ class GarageForTeslaCard extends HTMLElement {
 
   // ---------- atalhos ----------
   _shortcutKeys() {
+    if (this._readonly()) return [];
     return (this._config.shortcuts || DEFAULT_SHORTCUTS).filter(k => this._ent(k) && SLOTS[k] && SLOTS[k].kind === 'action' && !TAG_KEYS.includes(k)).slice(0, 6);
   }
   _buildShortcuts() {
@@ -430,6 +441,7 @@ class GarageForTeslaCard extends HTMLElement {
   // cada comando aparece num só sítio: carro 3D > atalhos > menu
   // (a climatização nos atalhos deixa no menu só a temperatura)
   _menuKeys() {
+    if (this._readonly()) return [];
     const c = this._config, sc = this._shortcutKeys();
     const base = Array.isArray(c.menu) ? c.menu.filter(k => SLOTS[k] && this._ent(k)) : Object.keys(SLOTS).filter(k => SLOTS[k].kind === 'action' && this._ent(k) && !this._hiddenByDefault(k));
     return base.filter(k => !TAG_KEYS.includes(k) && (k === 'climate' || !sc.includes(k)));
@@ -590,6 +602,7 @@ class GarageForTeslaCard extends HTMLElement {
 
   // ---------- comandos ----------
   _act(k) {
+    if (this._readonly()) return;
     const S = SLOTS[k], s = this._st(k), id = this._ent(k); if (!S || !id) return;
     const run = () => {
       switch (S.d) {
@@ -618,6 +631,7 @@ class GarageForTeslaCard extends HTMLElement {
   // liga/desliga o AC: turn_on/turn_off quando a entidade os aceita (Tessie, Teslemetry, Tesla Fleet);
   // senão set_hvac_mode, o único que a Tesla Custom Integration aceita (issue #1)
   async _climate(s, id, k) {
+    if (this._readonly()) return;
     const on = !!s && s.state !== 'off', a = (s && s.attributes) || {}, f = +a.supported_features || 0;
     const modes = a.hvac_modes || [];
     const mode = ['heat_cool', 'auto', 'cool', 'heat'].find(m => modes.includes(m)) || modes.find(m => m !== 'off') || 'heat_cool';
@@ -628,13 +642,16 @@ class GarageForTeslaCard extends HTMLElement {
       : await this._call('climate', 'set_hvac_mode', { entity_id: id, hvac_mode: on ? 'off' : mode }, k);
     if (!ok) { delete this._optim[k]; this._render(); } // o comando falhou: volta ao estado anterior
   }
+  // The only place where the card calls a Home Assistant service. Read-only stops here, whatever the caller was.
   async _call(domain, service, data, key) {
+    if (this._readonly()) return false;
     if (key) { this._busy.add(key); this._render(); }
     try { await this._hass.callService(domain, service, data); return true; }
     catch (e) { this._toast(this._t('failed') + (e && e.message ? ': ' + e.message : '')); return false; }
     finally { if (key) { this._busy.delete(key); this._render(); } }
   }
   _confirm(a, fn) {
+    if (this._readonly()) return;
     const sc = this.$.scrim, msg = a.m ? this._t(a.m) : '';
     sc.querySelector('b').textContent = this._t(a.t); sc.querySelector('p').textContent = msg; sc.querySelector('p').style.display = msg ? '' : 'none';
     sc.querySelector('.sic ha-icon').setAttribute('icon', a.i || 'mdi:help');

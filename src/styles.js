@@ -213,5 +213,10 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .scredit{display:none;position:absolute;left:0;right:0;bottom:5px;margin:0;padding:0 14px;text-align:center;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 .scredit a{pointer-events:auto}
 .root.no-menu .scredit{display:block}
+/* read-only: the tags are labels, there is no dialog */
+.root.ro .tag .pill{pointer-events:none;cursor:default}
+.root.ro .scrim{display:none}
+.root.ro .tag.warn .pill small{color:var(--orange);font-weight:600}
+.root.light.ro .tag.warn .pill small,.root.ro .stage.vivid .tag.warn .pill small{color:#b25400}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation-duration:.01ms!important}}
 `;
