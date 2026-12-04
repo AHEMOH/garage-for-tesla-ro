@@ -486,7 +486,7 @@ export class CarScene {
   }
 
   // Model Y Standard (2026) on the Model Y (2025+) model: no light bar across the front, a plain tailgate with a narrow
-  // black strip between the tail lamps and no lettering, 18" steel wheels with the black "Aperture" covers.
+  // black strip between the tail lamps that carries the lettering, 18" steel wheels with the black "Aperture" covers.
   _trimStandard(box, mats) {
     const G = this.G, L = box.max.x - box.min.x, H = box.max.y - box.min.y, W = box.max.z - box.min.z;
     const hide = list => list.forEach(m => { m.visible = false; });
@@ -495,11 +495,17 @@ export class CarScene {
     hide(this._pieces(mats, box, 'HeadLight', c => inBox(c, bar)));
     hide(this._pieces(mats, box, 'black_base', c => inBox(c, bar)));
     this._pieces(mats, box, 'GlassLamp', c => inBox(c, bar)).forEach(m => { m.material = this.paintMat; m.castShadow = true; });
-    // rear: between the lamps the red line goes; the lens there becomes a narrow gloss black strip on top and tailgate paint below
+    // rear: between the lamps the red line goes; the lens there becomes the black band of the Standard: a gloss black
+    // strip with the lettering on top, a satin dark band under it (what is left of the lens below the band is tailgate paint)
     const lens = [-.01, .10, .57, .71, .10, .90], mid = z => z > .27 && z < .73, split = .655;
     hide(this._pieces(mats, box, 'TailLight', (c, x, y, z) => mid(z)));
-    const strip = new THREE.MeshPhysicalMaterial({ name: 'RearStrip', color: 0x08080a, roughness: .2, metalness: .1, clearcoat: 1, clearcoatRoughness: .1 });
-    this._pieces(mats, box, 'GlassLamp', (c, x, y, z) => inBox(c, lens) && mid(z) && y >= split).forEach(m => { m.material = strip; });
+    // black, and it has to read as black: only a little of the bright stage may mirror in it
+    const strip = new THREE.MeshPhysicalMaterial({ name: 'RearStrip', color: 0x050506, roughness: .3, metalness: 0, clearcoat: .4, clearcoatRoughness: .2, envMapIntensity: .22 });
+    const band = new THREE.MeshStandardMaterial({ name: 'RearBand', color: 0x1b1c1f, roughness: .62, metalness: 0, envMapIntensity: .3 });
+    const strips = this._pieces(mats, box, 'GlassLamp', (c, x, y, z) => inBox(c, lens) && mid(z) && y >= split);
+    strips.forEach(m => { m.material = strip; });
+    const span = this._rearLetters(box, strips);   // [lowest, highest] point of the band in the middle of the car
+    if (span) { const cut = (span[0] + (span[1] - span[0]) * .56 - box.min.y) / H; this._pieces(mats, box, 'GlassLamp', (c, x, y, z) => inBox(c, lens) && mid(z) && y >= split && y < cut).forEach(m => { m.material = band; }); }
     this._pieces(mats, box, 'GlassLamp', (c, x, y, z) => inBox(c, lens) && mid(z) && y < split).forEach(m => { m.material = this.paintMat; m.castShadow = true; });
     hide(this._pieces(mats, box, 'chrome', c => inBox(c, [.02, .07, .62, .66, .30, .70])));   // T E S L A
     hide(this._pieces(mats, box, 'chrome', c => inBox(c, [-.01, .05, .46, .51, .60, .80])));  // "Dual Motor": the Standard has one motor
@@ -513,12 +519,38 @@ export class CarScene {
       const left = c.hi[2] < .5, rad = (c.hi[1] - c.lo[1]) * H / 2;
       const x = box.min.x + (c.lo[0] + c.hi[0]) / 2 * L, y = box.min.y + (c.lo[1] + c.hi[1]) / 2 * H;
       const z = box.min.z + (left ? c.lo[2] : c.hi[2]) * W + (left ? -.006 : .006);   // just in front of the rim's edge, so no silver shows
-      // the 18" cover is smaller than this model's rim: the tyre wall drawn around it hides the difference
-      const tyre = (mats['Tyre'] || [])[0];
-      const cover = apertureCover(rad * .82, rad * 1.05, tyre && tyre.material);
+      // the real cover is 0.72 of the tyre's diameter; where this model's rim is wider than that, a tyre wall drawn around
+      // the cover hides the difference
+      const tyre = (mats['Tyre'] || [])[0], tb = tyre ? new THREE.Box3().setFromObject(tyre) : null;
+      const cr = tb ? (tb.max.y - tb.min.y) / 2 * .718 : rad * .9;
+      const cover = apertureCover(cr, Math.max(cr, rad * 1.05), tyre && tyre.material); cover.userData.gft = { cr, rad, tyreR: tb ? (tb.max.y - tb.min.y) / 2 : 0 };
       cover.position.set(x, y, z); if (left) cover.rotation.y = Math.PI;
       this.scene.add(cover); (G.covers ||= []).push(cover);
     }));
+  }
+
+  // The Standard carries its lettering in the black strip of the tailgate, small and dark on dark (the model's own
+  // lettering sits lower and is hidden). The strip is found by looking at it from behind; the letters are laid on it there.
+  _rearLetters(box, strips) {
+    if (!strips.length) return null;
+    const G = this.G, L = box.max.x - box.min.x, H = box.max.y - box.min.y, zc = (box.min.z + box.max.z) / 2, ray = new THREE.Raycaster();
+    strips.forEach(m => m.updateMatrixWorld(true));
+    const hitAt = y => { ray.set(new THREE.Vector3(box.min.x - 1, y, zc), new THREE.Vector3(1, 0, 0)); return ray.intersectObjects(strips, false)[0]; };
+    let lo = null, hi = null;
+    for (let i = 0; i <= 80; i++) { const y = box.min.y + (.55 + .2 * i / 80) * H; if (hitAt(y)) { if (lo == null) lo = y; hi = y; } }
+    if (lo == null || hi - lo < .012) return null;
+    const hit = hitAt(lo + (hi - lo) * .78); if (!hit || !hit.face) return [lo, hi];
+    const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld); if (n.x > 0) n.negate();
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 64;
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '600 58px "Helvetica Neue", Helvetica, Arial, sans-serif';
+    'TESLA'.split('').forEach((ch, i) => g.fillText(ch, 80 + i * 216, 35));
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    const w = .34 * L / 4.79, h = Math.min(w / 16, (hi - lo) * .4);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ name: 'RearLetters', map: tex, transparent: true, color: 0xb4b7be, roughness: .4, metalness: .15, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    const X = new THREE.Vector3(0, 0, 1), Y = new THREE.Vector3().crossVectors(n, X).normalize();   // seen from behind: to the right, up along the strip, towards the viewer
+    m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, n)); m.position.copy(hit.point).addScaledVector(n, .003);
+    m.castShadow = false; m.renderOrder = 2; this.scene.add(m); G.rearText = m;
+    return [lo, hi];
   }
 
   // Licence plates: the model has a blank plate at the front and at the rear; a picture of the plate is laid over each.
@@ -598,6 +630,7 @@ export class CarScene {
         });
       }
       if (!n) { this.scene.remove(pivot); return; }
+      if (key === 'trunk' && G.rearText) pivot.attach(G.rearText);   // the lettering goes up with the tailgate
       G.parts.push({ key, pivot, axis: side ? 'y' : 'z', max: THREE.MathUtils.degToRad(def.angle) * (side || def.dir || 1), cur: 0, light });
     };
     make('frunk', P.hood, 0, 1, at(.86, .62, .5)); make('trunk', P.gate, 0, 2, at(.13, .66, .5));
