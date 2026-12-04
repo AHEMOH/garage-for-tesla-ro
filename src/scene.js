@@ -819,8 +819,9 @@ export class CarScene {
 
   fx(name) { this.G.fx[name] = performance.now(); }
 
-  setInsets(bottom, top, narrow, right) {
-    this.bottomInset = bottom || 0; this.topInset = top || 0; this.narrow = !!narrow; this.rightInset = right || 0;
+  // fit (optional): { w, h } = share of the free width / height the car may fill (default .7/.56, narrow .9/.62)
+  setInsets(bottom, top, narrow, right, fit) {
+    this.bottomInset = bottom || 0; this.topInset = top || 0; this.narrow = !!narrow; this.rightInset = right || 0; this.fit = fit || null;
     // o dedo roda e inclina o carro também no telemóvel (o cartão cabe no ecrã, já não é preciso o scroll vertical por cima do carro — pedido do Diogo, 21/11/2026)
     this.canvas.style.touchAction = 'none';
     const c = this.controls; if (c) { c.minPolarAngle = 0.55; c.maxPolarAngle = 1.48; }
@@ -836,8 +837,9 @@ export class CarScene {
     cam.updateProjectionMatrix();
     const freeW = w - (this.rightInset || 0), freeH = h - this.bottomInset - this.topInset;
     const tanH = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
-    const byW = 4.6 / (2 * (this.narrow ? .9 : .7) * tanH * cam.aspect * (freeW / w));
-    const byH = 2.0 / (2 * (this.narrow ? .62 : .56) * tanH * (freeH / h));
+    const fw = (this.fit && this.fit.w) || (this.narrow ? .9 : .7), fh = (this.fit && this.fit.h) || (this.narrow ? .62 : .56);
+    const byW = 4.6 / (2 * fw * tanH * cam.aspect * (freeW / w));
+    const byH = 2.0 / (2 * fh * tanH * (freeH / h));
     this.HOME.dist = THREE.MathUtils.clamp(Math.max(byW, byH), 5, 22);
     this.controls.minDistance = this.HOME.dist * .7; this.controls.maxDistance = this.HOME.dist * 1.5;
     this._sizeRefl();
@@ -870,6 +872,11 @@ export class CarScene {
 
   _frame(now) {
     const G = this.G, cam = this.camera, c = this.controls, H = this.HOME;
+    // maxFps (the card's "fps" option): fewer frames while nobody touches the car, for a wall tablet that is on all day
+    if (this.maxFps > 0 && !G.intro && !G.dragging && !G.homing && !(G.userAt && now - G.userAt < 9000)) {
+      if (now - (this._lastDraw || 0) < 1000 / this.maxFps - 2) return;
+    }
+    this._lastDraw = now;
     if (G.intro) {
       const p = Math.min(1, (now - G.intro) / 1600), e = 1 - Math.pow(1 - p, 3);
       if (p < 1 && !G.userAt && !this.reduced) {

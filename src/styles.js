@@ -218,5 +218,44 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .root.ro .scrim{display:none}
 .root.ro .tag.warn .pill small{color:var(--orange);font-weight:600}
 .root.light.ro .tag.warn .pill small,.root.ro .stage.vivid .tag.warn .pill small{color:#b25400}
+.root.ro .foot.empty{display:none}
+
+/* ---------- info panel (read-only): same frosted glass as the menu ---------- */
+.info{display:none}
+.root.has-info .info{display:grid;grid-column:1;grid-row:1;position:relative;z-index:3;align-content:start;grid-template-columns:var(--info-tpl,repeat(var(--info-cols,1),minmax(0,1fr)));color:var(--fg);
+  background:var(--glass);border:1px solid var(--glass-b);
+  -webkit-backdrop-filter:blur(30px) saturate(190%);backdrop-filter:blur(30px) saturate(190%);
+  box-shadow:inset 0 1px 0 var(--glass-hi),inset 0 -1px 0 rgba(0,0,0,.08),0 18px 44px rgba(0,0,0,.24)}
+.root.has-info .scredit{display:none}
+/* wide card: beside the car, where the menu used to be */
+.root.info-side{--menu-w:calc(var(--info-w,230px) + 32px)}
+.root.info-side .info{justify-self:end;align-self:start;width:var(--info-w,230px);max-height:calc(100% - 32px);margin:16px 16px 16px 0;border-radius:26px;padding:18px 18px 12px;gap:16px 22px;overflow-y:auto;scrollbar-width:none}
+.root.info-side .info::-webkit-scrollbar{display:none}
+/* narrower card: a strip of columns floating over the bottom of the stage; the car is centred in what is left above it */
+.root.info-strip{--menu-w:0px}
+.root.info-strip .info{align-self:end;justify-self:stretch;margin:0 12px 12px;border-radius:22px;padding:12px 16px 8px;gap:10px 18px}
+.root.info-strip .foot{bottom:var(--info-h,0px)}
+.root.info-strip .toast{bottom:calc(var(--info-h,0px) + 24px)}
+/* phone: the strip sits below the stage (two columns), the card grows with it */
+.root.narrow.info-strip{height:auto;min-height:0;grid-template-rows:auto auto}
+.root.narrow.info-strip .stage{height:var(--gft-h,62vh);min-height:380px}
+.root.narrow.info-strip .info{grid-row:2;align-self:start;margin:8px;padding:12px 14px 8px;gap:12px 16px}
+.isec{min-width:0}
+.isec .it{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:600;color:var(--fg2);letter-spacing:.6px;text-transform:uppercase;line-height:16px;margin:0 0 4px}
+.isec .it:after{content:"";flex:1;height:1px;background:var(--glass-b)}
+.ir{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:12.5px;line-height:19px}
+.ir .k{flex:0 1 auto;min-width:0;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ir .v{flex:none;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.ir.dim .v{color:var(--fg2);font-weight:500}
+.ir.warn .v{color:var(--orange)} .ir.ok .v{color:var(--green)} .ir.hl .v{color:var(--blue)}
+.isum{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;line-height:20px;margin-bottom:3px}
+.isum ha-icon{--mdc-icon-size:16px;flex:none}
+.isum span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.isum.ok{color:var(--green)} .isum.warn{color:var(--orange)}
+.root.light .ir.warn .v,.root.light .isum.warn{color:#b25400}
+.root.light .ir.ok .v,.root.light .isum.ok{color:#1d8a3e}
+.root.light .ir.hl .v{color:#0060df}
+.info .credit{grid-column:1 / -1;margin:0;font-size:10px;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.root.info-side .info .credit,.root.narrow .info .credit{white-space:normal}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation-duration:.01ms!important}}
 `;

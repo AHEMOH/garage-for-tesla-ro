@@ -37,6 +37,20 @@ export const SLOTS = {
   door_dr:       { d: 'binary_sensor', kind: 'info', tk: ['vehicle_state_dr'], tm: ['driver_rear_door_open'] },
   door_pf:       { d: 'binary_sensor', kind: 'info', tk: ['vehicle_state_pf'], tm: ['passenger_front_door_open'] },
   door_pr:       { d: 'binary_sensor', kind: 'info', tk: ['vehicle_state_pr'], tm: ['passenger_rear_door_open'] },
+  // info panel (read-only mode): matched by translation_key only, so entity ids in any language work
+  win_fd:        { d: 'binary_sensor', kind: 'info', tk: ['vehicle_state_fd_window'] },
+  win_fp:        { d: 'binary_sensor', kind: 'info', tk: ['vehicle_state_fp_window'] },
+  win_rd:        { d: 'binary_sensor', kind: 'info', tk: ['vehicle_state_rd_window'] },
+  win_rp:        { d: 'binary_sensor', kind: 'info', tk: ['vehicle_state_rp_window'] },
+  user_present:  { d: 'binary_sensor', kind: 'info', tk: ['vehicle_state_is_user_present'] },
+  cable_lock:    { d: 'lock', kind: 'info', tk: ['charge_state_charge_port_latch'] },
+  sched_charge:  { d: 'binary_sensor', kind: 'info', tk: ['charge_state_scheduled_charging_pending'] },
+  charger_voltage: { d: 'sensor', kind: 'info', tk: ['charge_state_charger_voltage'] },
+  temp_set:      { d: 'sensor', kind: 'info', tk: ['climate_state_driver_temp_setting'] },
+  cop:           { d: 'climate', kind: 'info', tk: ['climate_state_cabin_overheat_protection'] },
+  cop_active:    { d: 'binary_sensor', kind: 'info', tk: ['climate_state_cabin_overheat_protection_actively_cooling'] },
+  precond:       { d: 'binary_sensor', kind: 'info', tk: ['climate_state_is_preconditioning'] },
+  batt_heater:   { d: 'binary_sensor', kind: 'info', tk: ['charge_state_battery_heater_on'] },
 
   // TeslaMate (só leitura): o estado do que noutras integrações é um comando; usado só quando não há o comando
   ro_state:      { d: 'sensor', kind: 'info', tm: ['state'] },

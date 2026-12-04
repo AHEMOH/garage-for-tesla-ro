@@ -1,5 +1,6 @@
 import { SLOTS, COLORS, MODELS, DEFAULT_SHORTCUTS, HIDDEN_BY_DEFAULT, TAG_KEYS, detectEntities, findTeslaVehicle, integrationName, isTeslaMate } from './slots.js';
 import { t } from './i18n.js';
+import { INFO_SECTIONS, INFO_TITLES } from './info.js';
 
 class GarageForTeslaCardEditor extends HTMLElement {
   setConfig(config) { this._config = Object.assign({}, config); this._render(); }
@@ -28,8 +29,11 @@ class GarageForTeslaCardEditor extends HTMLElement {
       ] },
       { name: 'charger', selector: { select: { mode: 'dropdown', options: ['plugged', 'always', 'off'].map(k => ({ value: k, label: this._tr('wc_' + k) })) } } },
       { name: 'readonly', selector: { boolean: {} } },
-      // read-only: no shortcuts and no menu to choose
-      ...(ro ? [] : [
+      // read-only: no shortcuts and no menu to choose; instead, which sections the info panel shows and where it sits
+      ...(ro ? [
+        { name: 'info', selector: { select: { multiple: true, mode: 'list', options: INFO_SECTIONS.map(s => ({ value: s, label: this._tr(INFO_TITLES[s]) })) } } },
+        { name: 'info_position', selector: { select: { mode: 'dropdown', options: ['auto', 'side', 'bottom'].map(k => ({ value: k, label: this._tr('ip_' + k) })) } } },
+      ] : [
         { name: 'shortcuts', selector: { select: { multiple: true, mode: 'list', options: actions.map(opt) } } },
         { name: 'menu', selector: { select: { multiple: true, mode: 'list', options: actions.filter(k => k === 'climate' || !sc.includes(k)).map(opt) } } },
       ]),
@@ -66,13 +70,16 @@ class GarageForTeslaCardEditor extends HTMLElement {
         for (const k of Object.keys(cfg)) if (cfg[k] === '' || cfg[k] == null) delete cfg[k];
         if (cfg.language === 'auto') delete cfg.language;
         if (cfg.readonly === false) delete cfg.readonly;
+        if (cfg.info_position === 'auto' || !cfg.readonly) delete cfg.info_position;
+        if (!cfg.readonly || (Array.isArray(cfg.info) && cfg.info.length === INFO_SECTIONS.length && cfg.info.every((s, i) => s === INFO_SECTIONS[i]))) delete cfg.info;   // the default needs no entry
         this._config = cfg;
         this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: cfg }, bubbles: true, composed: true }));
       });
       this.appendChild(this._form);
     }
     const h = this._hass, dev = this._config.device_id || findTeslaVehicle(h), found = detectEntities(h, dev);
-    const data = Object.assign({ car_model: 'model3_highland', color: 'pearl_white', interior: 'white', theme: 'auto', charger: 'plugged', feedback: true, readonly: false, language: 'auto' }, this._config);
+    const data = Object.assign({ car_model: 'model3_highland', color: 'pearl_white', interior: 'white', theme: 'auto', charger: 'plugged', feedback: true, readonly: false, language: 'auto', info_position: 'auto' }, this._config);
+    if (data.readonly && data.info == null) data.info = INFO_SECTIONS.slice();
     if (!data.shortcuts) data.shortcuts = DEFAULT_SHORTCUTS.filter(k => found[k]);
     if (data.menu) data.menu = data.menu.filter(k => !TAG_KEYS.includes(k) && (k === 'climate' || !data.shortcuts.includes(k)));
     if (!data.menu) data.menu = Object.keys(SLOTS).filter(k => SLOTS[k].kind === 'action' && found[k] && !(HIDDEN_BY_DEFAULT.includes(k) && !(k === 'steering_level' && !found.steering_heat)) && !TAG_KEYS.includes(k) && (k === 'climate' || !data.shortcuts.includes(k)));

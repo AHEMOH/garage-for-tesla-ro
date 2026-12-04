@@ -4,6 +4,8 @@ import { t, lang } from './i18n.js';
 import './editor.js';
 import { CarScene } from './scene.js';
 import { REPO, client, feedbackUrl } from './feedback.js';
+import { INFO_SECTIONS, INFO_TITLES, infoHtml } from './info.js';
+import { ChargeStats } from './stats.js';
 
 export const VERSION = '1.6.0-ro.1';
 // Fork of Garage for Tesla (Diogo Pires, MIT): its own element name, so both cards can be installed side by side
@@ -44,7 +46,7 @@ class GarageForTeslaCard extends HTMLElement {
   static getConfigElement() { return document.createElement(TAG + '-editor'); }
   static getStubConfig(hass) { const id = findTeslaVehicle(hass); return id ? { device_id: id, color: 'pearl_white' } : { color: 'pearl_white' }; }
 
-  constructor() { super(); this.attachShadow({ mode: 'open' }); this._rows = []; this._busy = new Set(); this._optim = {}; this._seatMode = {}; }   // _seatMode: bancos com ventilação, 'heat' ou 'cool' (o que acontece ao escolher um nível)
+  constructor() { super(); this.attachShadow({ mode: 'open' }); this._rows = []; this._busy = new Set(); this._optim = {}; this._seatMode = {}; this._infoEls = []; this._stats = new ChargeStats(); }   // _seatMode: bancos com ventilação, 'heat' ou 'cool' (o que acontece ao escolher um nível)
 
   setConfig(config) {
     if (!config) throw new Error('Invalid configuration');
@@ -98,12 +100,13 @@ class GarageForTeslaCard extends HTMLElement {
           <button class="menubtn"><ha-icon icon="mdi:tune-variant"></ha-icon><span></span></button>
         </section>
         <div class="mscrim"></div><aside class="menu" aria-label="Controlos"></aside>
+        <aside class="info" aria-label="Info"></aside>
         <div class="scrim"><div class="sheet" role="alertdialog" aria-modal="true"><div class="hd"><span class="sic"><ha-icon></ha-icon></span><div class="m"><b></b><p></p></div></div><div class="bt"><button class="no"></button><button class="yes"></button></div></div></div>
       </div></ha-card>`;
     const $ = s => sr.querySelector(s);
     this.$ = { root: $('.root'), stage: $('.stage'), canvas: $('canvas'), loading: $('.loading'), name: $('.name'), batt: $('.batt'), fill: $('.fill'), pct: $('.pct'), rng: $('.rng'),
       status: $('.status'), temps: $('.temps'), alerts: $('.alerts'), tags: $('.tags'), odo: $('.odo'), shortcuts: $('.shortcuts'), tyres: $('.tyres'), menu: $('.menu'),
-      scrim: $('.scrim'), toast: $('.toast'), foot: $('.foot'), scredit: $('.scredit') };
+      scrim: $('.scrim'), toast: $('.toast'), foot: $('.foot'), scredit: $('.scredit'), info: $('.info'), hdr: $('.hdr') };
     this.$.scrim.querySelector('.no').onclick = () => this._closeConfirm(false);
     this.$.scrim.querySelector('.yes').onclick = () => this._closeConfirm(true);
     this.$.scrim.onclick = e => { if (e.target === this.$.scrim) this._closeConfirm(false); };
@@ -113,6 +116,7 @@ class GarageForTeslaCard extends HTMLElement {
     this._initScene();
     this._ro = new ResizeObserver(() => this._layout());
     this._ro.observe(this.$.root);
+    this._ro.observe(this.$.info);   // the info panel grows and shrinks with its rows (e.g. while charging)
     this._onWin = () => this._layout();
   }
 
@@ -141,12 +145,33 @@ class GarageForTeslaCard extends HTMLElement {
   }
 
   _layout() {
-    const r = this.$.root, w = r.clientWidth;
-    const narrow = w > 0 && w < 860;
+    const r = this.$.root, w = r.clientWidth, c = this._config || {};
+    // Info panel (read-only): beside the car on wide cards ("side"), otherwise a strip of columns under the car ("strip").
+    // Without the 388 px menu the card can stay in its wide look for longer, so the phone layout starts at 640 px instead of 860.
+    const info = !!this._infoOn, n = Math.max(1, this._infoEls.filter(x => x.html).length);
+    const narrow = w > 0 && w < (info ? 640 : 860);
+    const side = info && !narrow && (c.info_position === 'side' || (c.info_position !== 'bottom' && w >= 1100));
+    const strip = info && !side, float = strip && !narrow;   // on phones the strip sits below the stage instead of over it
     r.classList.toggle('narrow', narrow); if (!narrow) r.classList.remove('menu-open');
-    if (this._config && this._config.height) r.style.setProperty('--gft-h', this._config.height);
+    r.classList.toggle('has-info', info); r.classList.toggle('info-side', side); r.classList.toggle('info-strip', strip);
+    if (info) {
+      const cols = side ? (n > 2 ? 2 : 1) : Math.min(narrow ? 2 : 4, n);
+      r.style.setProperty('--info-cols', cols); r.style.setProperty('--info-w', (cols * 214 + 16) + 'px');
+      // one row of sections: each gets the width its longest rows need, not a quarter each
+      const vis = this._infoEls.filter(x => x.html), share = { security: 1.2, charging: 1.3, climate: 1, vehicle: .9 };
+      r.style.setProperty('--info-tpl', float && cols === vis.length ? vis.map(x => `minmax(0,${share[x.s] || 1}fr)`).join(' ') : `repeat(${cols},minmax(0,1fr))`);
+    }
+    if (c.height) r.style.setProperty('--gft-h', c.height);
     else if (narrow) r.style.setProperty('--gft-fit', this._fitHeight() || '');
-    if (this._scene) { const hd = this.shadowRoot.querySelector('.hdr'); this._scene.setInsets(this.$.foot.offsetHeight + 8, narrow ? hd.offsetHeight + 40 : 0, narrow, narrow || this._noMenu ? 0 : this.$.menu.offsetWidth + 16); }
+    const ih = float ? this.$.info.offsetHeight + 12 : 0;
+    r.style.setProperty('--info-h', ih + 'px');
+    for (const x of this._tagEls || []) x.el.style.setProperty('--h', (strip ? x.hc : x.h) + 'px');   // less room above the car: shorter stems
+    if (this._scene) {
+      const hd = this.$.hdr;
+      const right = narrow ? 0 : side ? this.$.info.offsetWidth + 16 : info || this._noMenu ? 0 : this.$.menu.offsetWidth + 16;
+      const top = narrow ? hd.offsetHeight + 40 : float ? Math.round(hd.offsetHeight * .45) : 0;
+      this._scene.setInsets(this.$.foot.offsetHeight + 8 + ih, top, narrow, right, float ? { w: .88, h: .72 } : null);
+    }
   }
   // nothing to control (no menu entries): the menu and its button go away and the car is centred in the whole card
   _setNoMenu(none) {
@@ -185,6 +210,25 @@ class GarageForTeslaCard extends HTMLElement {
   _fmt(n, d = 0) { try { return new Intl.NumberFormat(this._locale(), { minimumFractionDigits: d, maximumFractionDigits: d }).format(n); } catch (e) { return n.toFixed(d); } }
   _fs(stateObj) { try { return this._hass.formatEntityState ? this._hass.formatEntityState(stateObj) : stateObj.state; } catch (e) { return stateObj.state; } }
   _t(k) { return t(this._hass, k, this._config.language); }
+  // time of day in the card's language; with the date when it is not today
+  _time(d) {
+    try {
+      const same = d.toDateString() === new Date().toDateString();
+      return new Intl.DateTimeFormat(this._locale(), same ? { hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(d);
+    } catch (e) { return d.toLocaleString(); }
+  }
+  // target temperature: the climate entity's attribute, or the separate sensor (Tesla Fleet without vehicle commands has no attribute)
+  _targetTemp() { const s = this._ok('climate'), a = s && s.attributes.temperature; return a != null && !isNaN(+a) ? +a : this._num('temp_set'); }
+  // newest update among the car's own readings: the "as of" time of the info panel (the card never wakes the car to refresh)
+  _dataAge() {
+    let max = 0;
+    for (const [k, id] of Object.entries(this._map || {})) {
+      if (k === 'online' || !/^(sensor|binary_sensor)\./.test(id)) continue;
+      const s = this._hass.states[id]; if (!s || BAD.has(s.state)) continue;
+      const ms = Date.parse(s.last_updated || s.last_changed || ''); if (ms > max) max = ms;
+    }
+    return max ? new Date(max) : null;
+  }
   _dark() {
     const th = this._config.theme;
     if (th === 'dark') return true; if (th === 'light') return false;
@@ -212,20 +256,25 @@ class GarageForTeslaCard extends HTMLElement {
     if (this._scene && !this._scene.failed) { this._scene.setTheme(dark); this._scene.setPaint(paint); this._scene.setInterior(c.interior === 'black' ? 'black' : 'white'); this._scene.setFloorVivid && this._scene.setFloorVivid(!dark && !!bg.vivid); }
 
     if (!this._device || !Object.keys(this._map).length) {
-      if (this._structKey !== 'empty') { this._structKey = 'empty'; this._setNoMenu(false); this._layout(); this.$.menu.innerHTML = `<div class="empty">${esc(this._t('no_car'))}</div>`; this._feedback(this.$.menu); }
+      if (this._structKey !== 'empty') { this._structKey = 'empty'; this._setNoMenu(false); this._infoOn = false; this._infoEls = []; this.$.info.innerHTML = ''; this._layout(); this.$.menu.innerHTML = `<div class="empty">${esc(this._t('no_car'))}</div>`; this._feedback(this.$.menu); }
       this.$.name.textContent = c.name || 'Tesla';
       return;
     }
     // reconstrói menu/atalhos só quando muda a estrutura
-    const sk = JSON.stringify([this._device, this._map, c.menu, c.shortcuts, c.entities, lang(h, c.language), !!c.readonly]);
-    if (sk !== this._structKey) { this._structKey = sk; this._buildMenu(); this._buildShortcuts(); this._buildTags(); this._layout(); }
-    this._renderHeader(); this._renderFoot();
+    const sk = JSON.stringify([this._device, this._map, c.menu, c.shortcuts, c.entities, lang(h, c.language), !!c.readonly, c.info, c.info_position]);
+    const rebuilt = sk !== this._structKey;
+    if (rebuilt) { this._structKey = sk; this._buildMenu(); this._buildShortcuts(); this._buildTags(); this._buildInfo(); }
+    this._renderHeader();
+    const footChanged = this._renderFoot();
     this._rows.forEach(r => r.update()); this._scs.forEach(s => s.update()); this._tagEls.forEach(x => x.update());
+    const infoChanged = this._renderInfo();
+    if (rebuilt || footChanged || infoChanged) this._layout();
     this._syncScene();
   }
 
   _syncScene() {
     if (!this._scene || this._scene.failed || !this._map) return;
+    this._scene.maxFps = +this._config.fps > 0 ? Math.max(5, +this._config.fps) : 0;   // fps: optional frame limit (unlimited by default)
     const { charging, plugged } = this._chargeInfo();
     const ro = (k, r) => this._ent(k) ? this._ok(k) : this._ok(r);   // TeslaMate: sem o comando, o sensor só de leitura
     const cl = ro('climate', 'ro_climate');
@@ -332,22 +381,62 @@ class GarageForTeslaCard extends HTMLElement {
     if (rl && rl.state === 'on') al.push(`<span class="alert"><ha-icon icon="mdi:lock-open-variant"></ha-icon>${esc(this._t('unlocked'))}</span>`);
     const doors = { df: 'seat_fl', pf: 'seat_fr', dr: 'seat_rl', pr: 'seat_rr' };
     let openDoors = 0; for (const k of Object.keys(doors)) { const s = this._ok('door_' + k); if (s && s.state === 'on') openDoors++; }
-    if (openDoors) al.push(`<span class="alert"><ha-icon icon="mdi:car-door"></ha-icon>${openDoors} ${esc(this._t(openDoors > 1 ? 'doors_open' : 'door_open'))}</span>`);
+    const secs = this._infoOn ? this._infoSecs() : [];   // what the info panel already says is not repeated as a pill
+    if (openDoors && !secs.includes('security')) al.push(`<span class="alert"><ha-icon icon="mdi:car-door"></ha-icon>${openDoors} ${esc(this._t(openDoors > 1 ? 'doors_open' : 'door_open'))}</span>`);
     for (const k of ['fl', 'fr', 'rl', 'rr']) { const s = this._ok('tpms_warn_' + k); if (s && s.state === 'on') { al.push(`<span class="alert"><ha-icon icon="mdi:car-tire-alert"></ha-icon>${esc(this._t('tyres'))}</span>`); break; } }
-    const up = this._ok('update'); if (up && up.state === 'on') al.push(`<span class="alert info"><ha-icon icon="mdi:update"></ha-icon>${esc(this._t('update'))}</span>`);
+    const up = this._ok('update'); if (up && up.state === 'on' && !secs.includes('vehicle')) al.push(`<span class="alert info"><ha-icon icon="mdi:update"></ha-icon>${esc(this._t('update'))}</span>`);
     $.alerts.innerHTML = al.join('');
   }
 
   _renderFoot() {
     const $ = this.$;
-    const od = this._num('odometer');
-    $.odo.innerHTML = od == null ? '' : `<span class="cap">${esc(this._t('odometer'))}</span><span class="v">${this._fmt(od)} ${esc(this._unit('odometer'))}</span>`;
+    const od = this._num('odometer'), inPanel = this._infoOn && this._infoSecs().includes('vehicle');   // the info panel has its own odometer row
+    $.odo.innerHTML = od == null || inPanel ? '' : `<span class="cap">${esc(this._t('odometer'))}</span><span class="v">${this._fmt(od)} ${esc(this._unit('odometer'))}</span>`;
     const tp = k => this._num('tpms_' + k);
-    if (['fl', 'fr', 'rl', 'rr'].every(k => tp(k) == null)) { $.tyres.innerHTML = ''; return; }
-    const u = this._unit('tpms_fl'), d = /psi/i.test(u) ? 0 : 1;
-    const v = k => { const n = tp(k); const w = this._ok('tpms_warn_' + k); return `<span class="${w && w.state === 'on' ? 'w' : ''}">${n == null ? '—' : this._fmt(n, d)}</span>`; };
-    $.tyres.innerHTML = `<span class="cap">${esc(this._t('tyres'))} · ${esc(u)}</span><div class="tv">${v('fl')}${TYRE_SVG}${v('fr')}${v('rl')}${v('rr')}</div>`;
+    if (['fl', 'fr', 'rl', 'rr'].every(k => tp(k) == null)) $.tyres.innerHTML = '';   // no tyre sensors (or no values yet): no tyre diagram
+    else {
+      const u = this._unit('tpms_fl'), d = /psi/i.test(u) ? 0 : 1;
+      const v = k => { const n = tp(k); const w = this._ok('tpms_warn_' + k); return `<span class="${w && w.state === 'on' ? 'w' : ''}">${n == null ? '—' : this._fmt(n, d)}</span>`; };
+      $.tyres.innerHTML = `<span class="cap">${esc(this._t('tyres'))} · ${esc(u)}</span><div class="tv">${v('fl')}${TYRE_SVG}${v('fr')}${v('rl')}${v('rr')}</div>`;
+    }
+    // read-only with nothing left in the footer: it gives its height back to the car (true = the layout has to be redone)
+    const empty = !$.odo.innerHTML && !$.tyres.innerHTML && !(this._scs && this._scs.length), was = $.foot.classList.contains('empty');
+    $.foot.classList.toggle('empty', empty);
+    return empty !== was;
   }
+
+  // ---------- info panel (read-only) ----------
+  // info: [security, charging, climate, vehicle] in any order; false or [] = no panel. Only in read-only mode.
+  _infoSecs() {
+    if (!this._readonly()) return [];
+    const i = this._config.info;
+    if (i === false) return [];
+    return (Array.isArray(i) ? i : INFO_SECTIONS).filter((s, n, a) => INFO_SECTIONS.includes(s) && a.indexOf(s) === n);
+  }
+  _buildInfo() {
+    const el = this.$.info, secs = this._infoSecs(); el.innerHTML = ''; this._infoEls = [];
+    for (const s of secs) {
+      const d = document.createElement('section'); d.className = 'isec isec-' + s;
+      d.innerHTML = `<div class="it">${esc(this._t(INFO_TITLES[s]))}</div><div class="ib"></div>`;
+      el.appendChild(d); this._infoEls.push({ s, el: d, body: d.querySelector('.ib'), html: null });
+    }
+    this._infoOn = secs.length > 0;
+    if (this._infoOn) { const cr = document.createElement('div'); cr.className = 'credit'; cr.innerHTML = this._creditHtml(' · '); el.appendChild(cr); }
+  }
+  // true = a section appeared or disappeared (the layout has to be redone); row changes resize the panel, which the ResizeObserver sees
+  _renderInfo() {
+    if (!this._infoOn) return false;
+    if (this._infoEls.some(x => x.s === 'charging')) this._stats.poll(this._hass, this._ent('energy_added'), this._ent('odometer'), /^mi/i.test(this._unit('odometer')) ? 'mi' : 'km', () => { if (this._built && this._hass) this._render(); });
+    let changed = false;
+    for (const x of this._infoEls) {
+      const html = infoHtml(this, x.s);
+      if (html === x.html) continue;
+      if (!html !== !x.html) changed = true;
+      x.html = html; x.body.innerHTML = html; x.el.hidden = !html;
+    }
+    return changed;
+  }
+  _chargeStats() { return this._stats.data; }
 
   // ---------- etiquetas 3D ----------
   _buildTags() {
@@ -361,17 +450,18 @@ class GarageForTeslaCard extends HTMLElement {
       el.innerHTML = `<span class="stem"></span><span class="dot"></span><${pill} class="pill"><ha-icon></ha-icon>${opts.round ? '' : '<span class="t"><b></b><small></small></span>'}</${pill}>`;
       if (!ro) el.querySelector('.pill').onclick = () => this._act(key);
       box.appendChild(el);
-      const x = { el, anchor, update: () => opts.update(el, this._st(key)) };
+      // h: height of the stem; hc: the shorter one used when the info strip leaves less room above the car
+      const x = { el, anchor, h: opts.h || 34, hc: opts.hc || Math.round((opts.h || 34) * .65), update: () => opts.update(el, this._st(key)) };
       this._tagEls.push(x); return x;
     };
     // read-only: the lock says "Locked"/"Unlocked" in words (as a button it is just the padlock)
-    add('lock', 'lock', { round: !ro, h: 30, update: (el, s) => {
+    add('lock', 'lock', { round: !ro, h: 30, hc: 22, update: (el, s) => {
       const known = !!s && !BAD.has(s.state), locked = known && s.state === 'locked';
       el.querySelector('ha-icon').setAttribute('icon', locked || !known ? 'mdi:lock' : 'mdi:lock-open-variant');
       el.classList.toggle('warn', known && !locked);
       const txt = known ? this._t(locked ? 'locked' : 'unlocked') : '';
       el.querySelector('.pill').setAttribute('aria-label', this._t('lock') + (txt ? ': ' + txt : ''));
-      const b = el.querySelector('b'); if (b) { b.textContent = this._t('lock'); el.querySelector('small').textContent = txt; }
+      const b = el.querySelector('b'); if (b) { b.textContent = this._t('i_lock'); el.querySelector('small').textContent = txt; }
     } });
     const cover = (k, label, icon) => (el, s) => {
       const open = s && s.state === 'open';
@@ -380,10 +470,10 @@ class GarageForTeslaCard extends HTMLElement {
       el.querySelector('small').textContent = this._t(open ? 'open' : 'closed');   // the state, not the action ("Open" read as "is open")
       el.classList.toggle('warn', open);
     };
-    add('frunk', 'frunk', { h: 46, update: cover('frunk', 'frunk', 'mdi:car-select') });
-    add('trunk', 'trunk', { h: 112, update: cover('trunk', 'trunk', 'mdi:car-back') });
+    add('frunk', 'frunk', { h: 46, hc: 30, update: cover('frunk', 'frunk', 'mdi:car-select') });
+    add('trunk', 'trunk', { h: 112, hc: 48, update: cover('trunk', 'trunk', 'mdi:car-back') });
     const portKey = this._ent('charge_port') ? 'charge_port' : (this._ent('charging') ? 'charging' : null);
-    if (portKey) add('port', portKey, { h: 40, update: (el) => {
+    if (portKey) add('port', portKey, { h: 40, hc: 28, update: (el) => {
       const ci = this._chargeInfo();
       el.querySelector('ha-icon').setAttribute('icon', ci.charging ? 'mdi:lightning-bolt' : ci.plugged ? 'mdi:ev-plug-type2' : 'mdi:ev-plug-type2');
       el.classList.toggle('charging', ci.charging); el.classList.toggle('plugged', ci.plugged && !ci.charging);

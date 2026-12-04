@@ -202,12 +202,87 @@ const mkTM = () => {
   ];
 };
 
+// ?integ=fleet_de: official Tesla Fleet integration on a German Home Assistant, as on a real Model Y (2026).
+// Entity ids are German (some without the car prefix), so only the translation_key can match them.
+// Vehicle commands are disabled for the API key: covers, locks and climate report supported_features 0 and the
+// climate entity has no target temperature attribute. No tyre sensors (tpms unknown/unavailable), no rear seat heaters.
+// Extra switches: ?win=1 ?user=1 ?upd=1 ?sched=1 ?asleep=1 ?loc=not_home ?precond=1 ?bheat=1 ?defrost=1 ?drive=1
+const mkFleetDE = () => {
+  const Y = 'car_model_y_', chg = q.get('chg') || 'disconnected', charging = chg === 'charging', plugged = chg !== 'disconnected';
+  const on = k => (q.get(k) ? 'on' : 'off'), seat = { options: ['off', 'low', 'medium', 'high'] };
+  return [
+    ['sensor.' + Y + 'batteriestand', 'charge_state_battery_level', q.get('bat') || '64', { unit_of_measurement: '%' }],
+    ['sensor.nutzbarer_batteriestand', 'charge_state_usable_battery_level', q.get('bat') || '64', { unit_of_measurement: '%' }],
+    ['sensor.schatzung_der_batteriereichweite', 'charge_state_est_battery_range', 'unknown', { unit_of_measurement: 'km' }],
+    ['sensor.' + Y + 'batteriereichweite', 'charge_state_battery_range', q.get('rng') || '284.42618624', { unit_of_measurement: 'km' }],
+    ['sensor.' + Y + 'ladestatus', 'charge_state_charging_state', chg, { device_class: 'enum' }],
+    ['switch.' + Y + 'aufladung', 'charge_state_charging_state', charging ? 'on' : 'off', {}],   // same translation_key as the sensor
+    ['sensor.' + Y + 'ladegerat_leistung', 'charge_state_charger_power', charging ? (FAST ? '148' : '11') : '0', { unit_of_measurement: 'kW' }],
+    ['sensor.' + Y + 'ladegerat_spannung', 'charge_state_charger_voltage', charging ? (FAST ? '402' : '229') : '1', { unit_of_measurement: 'V' }],
+    ['sensor.' + Y + 'ladegerat_stromstarke', 'charge_state_charger_actual_current', charging && !FAST ? '16' : '0', { unit_of_measurement: 'A' }],
+    ['sensor.' + Y + 'ladegeschwindigkeit', 'charge_state_charge_rate', charging ? (FAST ? '640' : '62') : '0.0', { unit_of_measurement: 'km/h' }],
+    ['sensor.' + Y + 'ladeenergie_hinzugefugt', 'charge_state_charge_energy_added', q.get('kwh') || '34.04', { unit_of_measurement: 'kWh' }],
+    ['sensor.' + Y + 'zeit_zum_vollstandigen_aufladen', 'charge_state_minutes_to_full_charge', charging ? new Date(Date.now() + 95 * 60000).toISOString().replace(/\.\d+Z$/, '+00:00') : 'unavailable', { device_class: 'timestamp' }],
+    ['sensor.ladekabel', 'charge_state_conn_charge_cable', plugged ? 'IEC' : '<invalid>', {}],   // same translation_key as the binary sensor
+    ['binary_sensor.' + Y + 'ladekabel', 'charge_state_conn_charge_cable', plugged ? 'on' : 'off', {}],
+    ['sensor.schnelllader_typ', 'charge_state_fast_charger_type', charging ? (FAST ? 'Tesla' : 'ACSingleWireCAN') : '<invalid>', {}],
+    ['binary_sensor.geplanter_ladevorgang_anstehend', 'charge_state_scheduled_charging_pending', on('sched'), {}],
+    ['lock.' + Y + 'verriegelung_des_ladekabels', 'charge_state_charge_port_latch', 'locked', { supported_features: 0 }],
+    ['number.' + Y + 'ladelimit', 'charge_state_charge_limit_soc', '100', { min: 50, max: 100, step: 1, unit_of_measurement: '%' }],
+    ['number.' + Y + 'ladestromstarke', 'charge_state_charge_current_request', '16', { min: 0, max: 16, step: 1, unit_of_measurement: 'A' }],
+    ['cover.' + Y + 'ladeanschluss_klappe', 'charge_state_charge_port_door_open', q.get('port') || plugged ? 'open' : 'closed', { supported_features: 3 }],
+    ['sensor.kilometerzahler', 'vehicle_state_odometer', '1269.006004036992', { unit_of_measurement: 'km' }],
+    ['sensor.' + Y + 'innentemperatur', 'climate_state_inside_temp', '6.1', { unit_of_measurement: '°C' }],
+    ['sensor.' + Y + 'aussentemperatur', 'climate_state_outside_temp', '0.5', { unit_of_measurement: '°C' }],
+    ['sensor.einstellung_der_fahrertemperatur', 'climate_state_driver_temp_setting', '20.5', { unit_of_measurement: '°C' }],
+    ...['vorne_links:fl', 'vorne_rechts:fr', 'hinten_links:rl', 'hinten_rechts:rr'].flatMap(x => { const [n, k] = x.split(':'); return [
+      ['sensor.reifendruck_' + n, 'vehicle_state_tpms_pressure_' + k, 'unknown', { unit_of_measurement: 'psi' }],
+      ['binary_sensor.reifendruckwarnung_' + n, 'vehicle_state_tpms_soft_warning_' + k, 'unavailable', {}]]; }),
+    ['sensor.fahrmodus_zustand', 'drive_state_shift_state', q.get('drive') ? 'd' : 'p', {}],
+    ['sensor.geschwindigkeit', 'drive_state_speed', q.get('drive') ? '52' : '0.0', { unit_of_measurement: 'km/h' }],
+    ['device_tracker.' + Y + 'route', 'route', 'unknown', {}],
+    ['device_tracker.' + Y + 'standort', 'location', q.get('loc') || 'home', {}],
+    ['binary_sensor.' + Y + 'status', 'state', q.get('asleep') ? 'off' : 'on', {}],
+    ['update.' + Y + 'update', 'vehicle_state_software_update_status', on('upd'), { installed_version: '2026.38.200', latest_version: q.get('upd') ? '2026.44.1' : '2026.38.200' }],
+    ['binary_sensor.' + Y + 'fahrertur_vorne', 'vehicle_state_df', on('door'), {}],
+    ['binary_sensor.' + Y + 'fahrertur_hinten', 'vehicle_state_dr', on('doors'), {}],
+    ['binary_sensor.' + Y + 'beifahrertur_vorne', 'vehicle_state_pf', on('doors'), {}],
+    ['binary_sensor.' + Y + 'beifahrertur_hinten', 'vehicle_state_pr', on('doors'), {}],
+    ['binary_sensor.' + Y + 'fahrerfenster_vorne', 'vehicle_state_fd_window', 'off', {}],
+    ['binary_sensor.' + Y + 'beifahrerfenster_vorne', 'vehicle_state_fp_window', 'off', {}],
+    ['binary_sensor.' + Y + 'fahrerfenster_hinten', 'vehicle_state_rd_window', 'off', {}],
+    ['binary_sensor.' + Y + 'beifahrerfenster_hinten', 'vehicle_state_rp_window', on('win'), {}],
+    ['cover.' + Y + 'fenster', 'windows', q.get('win') ? 'open' : 'closed', { supported_features: 0 }],
+    ['binary_sensor.' + Y + 'benutzer_anwesend', 'vehicle_state_is_user_present', on('user'), {}],
+    ['lock.' + Y + 'schloss', 'vehicle_state_locked', q.get('lock') || 'locked', { supported_features: 0 }],
+    ['switch.' + Y + 'wachter_modus', 'vehicle_state_sentry_mode', q.get('sentry') === 'on' ? 'on' : 'off', {}],
+    ['climate.uberhitzungsschutz_der_kabine', 'climate_state_cabin_overheat_protection', 'cool', { hvac_modes: ['cool'], min_temp: 30, max_temp: 40, current_temperature: 6, supported_features: 0 }],
+    ['climate.' + Y + 'klima', 'driver_temp', q.get('clim') || 'off', { hvac_modes: ['off'], min_temp: 15, max_temp: 28, current_temperature: 6.1, supported_features: 0 }],
+    ['binary_sensor.uberhitzungsschutz_in_der_kabine_kuhlt_aktiv', 'climate_state_cabin_overheat_protection_actively_cooling', 'off', {}],
+    ['binary_sensor.vorkonditionierung', 'climate_state_is_preconditioning', on('precond'), {}],
+    ['binary_sensor.batterieheizung', 'charge_state_battery_heater_on', on('bheat'), {}],
+    ['switch.' + Y + 'entfrosten', 'climate_state_defrost_mode', on('defrost'), {}],
+    ['select.' + Y + 'lenkradheizung', 'climate_state_steering_wheel_heat_level', q.get('wheel') ? 'high' : 'off', { options: ['off', 'low', 'high'] }],
+    ['select.' + Y + 'sitzheizung_vorne_links', 'climate_state_seat_heater_left', q.get('sfl') || 'off', seat],
+    ['select.' + Y + 'sitzheizung_vorne_rechts', 'climate_state_seat_heater_right', q.get('sfr') || 'off', seat],
+    ['select.sitzheizung_hinten_links', 'climate_state_seat_heater_rear_left', 'unavailable', seat],
+    ['select.sitzheizung_hinten_rechts', 'climate_state_seat_heater_rear_right', 'unavailable', seat],
+    ['cover.' + Y + 'front_kofferraum', 'vehicle_state_ft', q.get('frunk') ? 'open' : 'closed', { supported_features: 0 }],
+    ['cover.' + Y + 'kofferraum', 'vehicle_state_rt', q.get('trunk') ? 'open' : 'closed', { supported_features: 0 }],
+    ['cover.schiebedach', 'vehicle_state_sun_roof_state', 'unknown', { supported_features: 0 }],
+  ];
+};
+const FLEET_DE = () => INTEG === 'fleet_de';
+
 const states = {}, entities = {};
+// ?age=minutes: how long ago the car last reported (default 4 min, asleep 133 min)
+const stamp = () => new Date(Date.now() - (+q.get('age') || (q.get('asleep') ? 133 : 4)) * 60000).toISOString();
 function setup() {   // (re)cria as entidades da integração escolhida
   for (const k in states) delete states[k]; for (const k in entities) delete entities[k];
-  if (INTEG !== 'teslamate') for (const [id, tk, st, attrs] of mkE()) {
-    states[id] = { entity_id: id, state: st, attributes: attrs, last_changed: '', last_updated: '' };
-    entities[id] = { entity_id: id, device_id: DEV, translation_key: tk, platform: CUSTOM ? 'tesla_custom' : INTEG === 'fleet_tm' ? 'tesla_fleet' : 'tessie' };
+  const at = stamp();
+  if (INTEG !== 'teslamate') for (const [id, tk, st, attrs] of (FLEET_DE() ? mkFleetDE() : mkE())) {
+    states[id] = { entity_id: id, state: st, attributes: attrs, last_changed: at, last_updated: at };
+    entities[id] = { entity_id: id, device_id: DEV, translation_key: tk, platform: CUSTOM ? 'tesla_custom' : INTEG === 'fleet_tm' || FLEET_DE() ? 'tesla_fleet' : 'tessie' };
   }
   if (INTEG === 'teslamate' || INTEG === 'fleet_tm') for (const [id, st, attrs] of mkTM()) {
     states[id] = { entity_id: id, state: st, attributes: attrs, last_changed: '', last_updated: '' };
@@ -216,6 +291,20 @@ function setup() {   // (re)cria as entidades da integração escolhida
 }
 setup();
 const log = [];
+// every WebSocket command the card sends (it may only ever read statistics); ?stats=0 no statistics, ?statsfail=1 the recorder refuses
+const wsLog = []; window.__ws = wsLog;
+async function callWS(msg) {
+  wsLog.push(msg);
+  if (q.get('statsfail')) throw new Error('recorder not loaded');
+  if (msg.type !== 'recorder/statistics_during_period') throw new Error('Unknown command: ' + msg.type);
+  if (q.get('stats') === '0') return {};
+  const d = new Date(), day0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), out = {};
+  for (const id of msg.statistic_ids) {
+    const energy = /energ/i.test(id);
+    out[id] = [...Array(30)].map((_, i) => { const start = day0 - (29 - i) * 864e5, last = i === 29; return { start, end: start + 864e5, change: energy ? (last ? 12.4 : i % 3 ? 0 : 31.5) : (last ? 23 : i % 2 ? 46 : 18) }; });
+  }
+  return out;
+}
 // ?lag=segundos: atraso da Tesla Custom a mostrar o novo estado do clima (no mockup, 30 s com a opção Tesla Custom)
 let LAG = (+q.get('lag') || 0) * 1000, lagT;
 window.__calls = log;
@@ -245,10 +334,11 @@ const UNITS = () => IMP
   : { length: 'km', temperature: '°C', pressure: 'Pa', mass: 'g', volume: 'L', wind_speed: 'm/s', accumulated_precipitation: 'mm' };
 function push() {
   hass = { states: Object.fromEntries(Object.entries(states).map(([k, s]) => [k, view(s)])), entities, config: { version: '2026.11.2', unit_system: UNITS() }, devices: {
-      ...(INTEG !== 'teslamate' ? { [DEV]: { id: DEV, name: 'K.I.T.T.', name_by_user: q.get('name') || 'K.I.T.T.', manufacturer: 'Tesla', model: 'Model 3' } } : {}),
+      ...(INTEG !== 'teslamate' ? { [DEV]: FLEET_DE() ? { id: DEV, name: null, name_by_user: q.get('name') || 'Model Y', manufacturer: 'Tesla', model: 'Model Y' } : { id: DEV, name: 'K.I.T.T.', name_by_user: q.get('name') || 'K.I.T.T.', manufacturer: 'Tesla', model: 'Model 3' } } : {}),
       ...(INTEG === 'teslamate' || INTEG === 'fleet_tm' ? { [TM]: { id: TM, name: 'K.I.T.T.', name_by_user: null, manufacturer: 'Tesla', model: 'Model 3 LR' } } : {}) },
     locale: { language: LANG }, language: LANG, themes: { darkMode: q.get('theme') !== 'light' },
     formatEntityState: s => s.state === 'home' ? (isPT() ? 'Casa' : isDE() ? 'Zuhause' : 'Home') : s.state,
+    callWS,
     callService: async (d, s, data) => {
       log.push([d, s, data]); await new Promise(r => setTimeout(r, 500));
       const id = data.entity_id, cur = states[id]; if (!cur) return;
@@ -275,7 +365,10 @@ function push() {
 }
 extra = await glbFor(MODEL);
 const tmCfg = () => INTEG === 'fleet_tm' ? { teslamate_device_id: TM } : {};
-card.setConfig({ car_model: MODEL, color: q.get('color') || 'pearl_white', interior: q.get('int') || 'white', theme: q.get('theme') || 'auto', ...extra, ...(q.get('wc') ? { charger: q.get('wc') } : {}), ...tmCfg(), ...(q.get('fb') === '0' ? { feedback: false } : {}), ...(q.get('nocar') ? { device_id: 'none' } : {}), ...(q.get('h') ? { height: q.get('h') } : {}) });
+card.setConfig({ car_model: MODEL, color: q.get('color') || 'pearl_white', interior: q.get('int') || 'white', theme: q.get('theme') || 'auto', ...extra, ...(q.get('wc') ? { charger: q.get('wc') } : {}), ...tmCfg(), ...(q.get('fb') === '0' ? { feedback: false } : {}), ...(q.get('nocar') ? { device_id: 'none' } : {}), ...(q.get('h') ? { height: q.get('h') } : {}),
+  // ?ro=1 read-only · ?info=security,charging (or none) · ?ip=side|bottom · ?cfglang=de (the card's own language option) · ?nomenu=1 no controls at all
+  ...(q.get('ro') ? { readonly: true } : {}), ...(q.get('info') ? { info: q.get('info') === 'none' ? false : q.get('info').split(',') } : {}), ...(q.get('ip') ? { info_position: q.get('ip') } : {}),
+  ...(q.get('cfglang') ? { language: q.get('cfglang') } : {}), ...(q.get('nomenu') ? { menu: [], shortcuts: [] } : {}), ...(q.get('fps') ? { fps: +q.get('fps') } : {}) });
 push();
 document.getElementById('app').appendChild(card);
 window.__card = card;
