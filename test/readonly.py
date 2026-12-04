@@ -193,15 +193,25 @@ async def main(out):
         PARTS = """() => { const G = window.__card._scene.G, deg = r => Math.round(r * 180 / Math.PI);
           return { parts: Object.fromEntries((G.parts || []).map(p => [p.key, deg(p.pivot.rotation[p.axis])])), pieces: Object.fromEntries((G.parts || []).map(p => [p.key, p.pivot.children.length])),
             plates: (G.plates || []).map(m => m.visible), covers: (G.covers || []).length, zoom: +(window.__card._scene._openK || 0).toFixed(2),
+            light: G.courtesy ? +G.courtesy.intensity.toFixed(1) : -1, tub: !!G.tub,
+            // is anything of the interior still standing in the driver's door opening? (the inner door panel used to: "a wall")
+            wall: (G.mats.black_base || []).filter(m => m.visible && !/^hinge_/.test(m.parent.name)).reduce((n, m) => { const F = m.userData.gftIsl && m.userData.gftIsl.F, ix = m.geometry.index; if (!F || !ix) return n;
+              for (let t = 0; t < ix.count; t += 3) { const i = ix.getX(t), j = ix.getX(t + 1), k = ix.getX(t + 2), x = (F[i * 3] + F[j * 3] + F[k * 3]) / 3, y = (F[i * 3 + 1] + F[j * 3 + 1] + F[k * 3 + 1]) / 3, z = (F[i * 3 + 2] + F[j * 3 + 2] + F[k * 3 + 2]) / 3; if (x > .48 && x < .62 && y > .38 && y < .6 && z > .1 && z < .2) n++; } return n; }, 0),   // the dashboard's end (x > .62) and the seat base (y < .38) belong there
             spokes: (G.mats.black222 || []).some(m => m.visible), bar: (G.mats.HeadLight || []).filter(m => !m.visible).length }; }"""
         pg = await page(RO + '&door=1&frunk=1', wait=4000)
         v = await pg.evaluate(PARTS)
         check('driver door and hood are swung open, everything else is shut', v['parts'] == {'frunk': 40, 'trunk': 0, 'df': -58, 'dr': 0, 'pf': 0, 'pr': 0}, v['parts'])
-        check('each door carries its window, handle and mirror', v['pieces']['df'] >= 6 and v['pieces']['dr'] >= 4 and v['pieces']['pf'] == v['pieces']['df'], v['pieces'])
+        check('each door carries its window, handle, mirror and inner panel', v['pieces']['df'] >= 9 and v['pieces']['dr'] >= 8 and v['pieces']['pf'] == v['pieces']['df'], v['pieces'])
+        check('nothing of the interior is left standing in the door opening', v['wall'] == 0, v['wall'])
+        check('courtesy light is on, front trunk has its tub', v['light'] > 1 and v['tub'], (v['light'], v['tub']))
         check('the camera backs off while something is open', v['zoom'] > .9, v['zoom'])
         check('plate shown at the front and the rear', v['plates'] == [True, True], v['plates'])
         check('Standard trim: four wheel covers, no spokes, no light bar', v['covers'] == 4 and not v['spokes'] and v['bar'] == 1, v)
         check('still no service call', await pg.evaluate('() => window.__calls.length') == 0)
+        await pg.close()
+        pg = await page(RO, wait=4000)
+        v = await pg.evaluate(PARTS)
+        check('all shut: no courtesy light, no zoom', v['light'] == 0 and v['zoom'] == 0 and set(v['parts'].values()) == {0}, v)
         await pg.close()
         pg = await page(RO.replace('modely_standard', 'modely_juniper').replace('&plate=GF%20T%202026E&platec=D', '') + '&trunk=1&doors=1', wait=4000)
         v = await pg.evaluate(PARTS)

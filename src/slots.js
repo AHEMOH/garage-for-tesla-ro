@@ -108,12 +108,18 @@ const MY25_PARTS = {
   door_f: { hinge: [.705, .055], angle: 58, pick: [
     ['Paint', [.42, .73, .15, .70, .04, .14]], ['Glass', [.42, .67, .63, .97, .11, .21]], ['black_base', [.42, .67, .61, .97, .11, .22]],   // skin, window, window seal
     ['black_reflection', [.45, .53, .57, .63, .05, .10]], ['black_reflection', [.42, .72, .62, .72, -.02, .16]],                        // handle, mirror foot
-    ['mirror', [.60, .66, .64, .76, -.02, .10]], ['Paint', [.60, .69, .65, .77, -.02, .11]], ['black_base', [.60, .66, .64, .77, -.02, .11]]] },   // mirror glass, cap, housing
+    ['mirror', [.60, .66, .64, .76, -.02, .10]], ['Paint', [.60, .69, .65, .77, -.02, .11]], ['black_base', [.60, .66, .64, .77, -.02, .11]],   // mirror glass, cap, housing
+    // inner door panel: in the model one flat piece for both doors of a side; each door takes its half (B-pillar at x .452).
+    // Left where it was, it closed the door opening like a wall.
+    ['black_base', [.20, .74, .14, .74, .09, .22], { x: [.452, 1] }]] },
   door_r: { hinge: [.455, .055], angle: 58, pick: [
     ['Paint', [.21, .48, .17, .75, .03, .17]], ['Glass', [.14, .45, .67, .97, .11, .23], { x: [.255, 1] }], ['black_base', [.23, .44, .67, .97, .11, .23]],   // the quarter window (behind x .255) stays on the body
-    ['black_reflection', [.24, .32, .60, .67, .06, .11]], ['black_reflection', [.22, .46, .66, .76, .09, .19]]] },
-  hood: { hinge: [.735, .685], angle: 40, dir: 1, pick: [['Paint', [.71, 1, .45, .71, .15, .85]]] },
-  gate: { hinge: [.215, .945], angle: 62, dir: -1, pick: [
+    ['black_reflection', [.24, .32, .60, .67, .06, .11]], ['black_reflection', [.22, .46, .66, .76, .09, .19]],
+    ['black_base', [.20, .74, .14, .74, .09, .22], { x: [0, .452] }]] },
+  // tub: the cover of the front trunk under the hood, [x, y at the back, x, y at the front, z from, z to]
+  hood: { hinge: [.735, .685], angle: 40, dir: 1, pick: [['Paint', [.71, 1, .45, .71, .15, .85]]], tub: [.765, .625, .955, .465, .25, .75] },
+  // hide: the parcel shelf; with it the open cargo area is a black slot
+  gate: { hinge: [.215, .945], angle: 62, dir: -1, hide: [['black_base', [.02, .28, .70, .77, .15, .85]]], pick: [
     ['Paint', [-.01, .06, .37, .64, .19, .81]], ['Paint', [-.01, .12, .66, .80, .13, .87]], ['Paint', [.05, .25, .74, .93, .18, .28]],   // lower panel, upper panel, window frames
     ['Glass', [.02, .24, .75, .95, .22, .78]], ['black_base', [.03, .25, .75, .94, .22, .78]], ['black_base', [.01, .10, .60, .69, .13, .87]],
     // tail lamp band: only the part on the tailgate; the outer ends stay on the body

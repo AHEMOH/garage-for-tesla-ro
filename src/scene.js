@@ -5,7 +5,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { INTER_LIGHT } from './floorfont.js';
-import { islandsOf, inBox, mirror, carve, apertureCover, plateCanvas } from './parts.js';
+import { islandsOf, inBox, mirror, carve, apertureCover, frunkTub, plateCanvas } from './parts.js';
 
 const REFL_SHADER = {
   uniforms: {
@@ -506,16 +506,16 @@ export class CarScene {
     // wheels: spokes and inserts go; a cover and a taller tyre wall come
     hide(mats['black222'] || []);
     hide(this._pieces(mats, box, 'Rim', c => c.n < 300 && c.hi[1] < .5));   // the five spokes of each wheel; the barrel stays behind the cover
-    const wall = new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: .85 }), done = new Set();
+    const done = new Set();
     (mats['Rim'] || []).forEach(o => islandsOf(o, box).list.forEach(c => {
       if (done.has(c) || c.n < 300 || c.hi[1] > .5 || (c.lo[2] > .25 && c.hi[2] < .75)) return;   // one barrel per wheel
       done.add(c);
       const left = c.hi[2] < .5, rad = (c.hi[1] - c.lo[1]) * H / 2;
       const x = box.min.x + (c.lo[0] + c.hi[0]) / 2 * L, y = box.min.y + (c.lo[1] + c.hi[1]) / 2 * H;
-      const z = box.min.z + (left ? c.lo[2] : c.hi[2]) * W + (left ? -.004 : .004);   // just in front of the rim's edge, so no silver shows
-      // the 18" cover is smaller than this model's rim: the ring around it reads as the taller tyre wall
-      const cover = apertureCover(rad * .82), ring = new THREE.Mesh(new THREE.RingGeometry(rad * .8, rad * 1.04, 64), wall);
-      ring.position.z = -.002; cover.add(ring);
+      const z = box.min.z + (left ? c.lo[2] : c.hi[2]) * W + (left ? -.006 : .006);   // just in front of the rim's edge, so no silver shows
+      // the 18" cover is smaller than this model's rim: the tyre wall drawn around it hides the difference
+      const tyre = (mats['Tyre'] || [])[0];
+      const cover = apertureCover(rad * .82, rad * 1.05, tyre && tyre.material);
       cover.position.set(x, y, z); if (left) cover.rotation.y = Math.PI;
       this.scene.add(cover); (G.covers ||= []).push(cover);
     }));
@@ -570,12 +570,17 @@ export class CarScene {
   _openParts(box, mats) {
     const G = this.G, P = this.opts.parts, L = box.max.x - box.min.x, H = box.max.y - box.min.y, W = box.max.z - box.min.z;
     const paint = this.opts.paintName || 'Paint';
-    // the inside of a panel (door, hood): dark, so an open door is not see-through from behind
+    // the inside of a panel: dark for doors and tailgate, so an open door is not see-through from behind;
+    // the underside of the hood is painted like the car (a little duller), as on the real one
     const inner = new THREE.MeshStandardMaterial({ name: 'PanelInside', color: 0x1a1b1d, roughness: .85, side: THREE.BackSide });
+    const under = this._hoodInside = new THREE.MeshStandardMaterial({ name: 'HoodInside', color: 0xcfd1d4, roughness: .55, side: THREE.BackSide });
     const within = (cut, x, y, z) => !cut || ((!cut.x || (x > cut.x[0] && x < cut.x[1])) && (!cut.y || (y > cut.y[0] && y < cut.y[1])) && (!cut.z || (z > cut.z[0] && z < cut.z[1])));
+    const at = (fx, fy, fz) => new THREE.Vector3(box.min.x + fx * L, box.min.y + fy * H, box.min.z + fz * W);
     G.parts = [];
-    const make = (key, def, side, region) => {   // side: -1 left door, 1 right door, 0 lid across the car
+    const make = (key, def, side, region, light) => {   // side: -1 left door, 1 right door, 0 lid across the car; light: where the courtesy light goes for this piece
       if (!def) return;
+      // things that are only in the way once the piece opens (the parcel shelf over the cargo area)
+      for (const [mat, b] of def.hide || []) this._pieces(mats, box, mat, c => inBox(c, b)).forEach(m => { m.visible = false; });
       const pivot = new THREE.Group(); pivot.name = 'hinge_' + key;
       if (side) pivot.position.set(box.min.x + def.hinge[0] * L, 0, box.min.z + (side > 0 ? 1 - def.hinge[1] : def.hinge[1]) * W);
       else pivot.position.set(box.min.x + def.hinge[0] * L, box.min.y + def.hinge[1] * H, (box.min.z + box.max.z) / 2);
@@ -586,18 +591,28 @@ export class CarScene {
         this._pieces(mats, box, mat, (c, x, y, z) => (inBox(c, b) || (!side && inBox(c, mirror(b)))) && within(cut, x, y, side > 0 ? 1 - z : z)).forEach(m => {
           pivot.attach(m); n++;
           if (mat !== paint || m.material !== this.paintMat) return;
-          const back = new THREE.Mesh(m.geometry, inner); back.castShadow = false; back.receiveShadow = true; m.add(back);
+          const back = new THREE.Mesh(m.geometry, key === 'frunk' ? under : inner); back.castShadow = false; back.receiveShadow = true; m.add(back);
           // the orange "open" pulse follows the piece: mark its vertices with the region (the tailgate has none of its own)
           const rg = m.geometry.attributes.aRegion, ix = m.geometry.index;
           if (region && rg && ix) { for (let i = 0; i < ix.count; i++) rg.array[ix.getX(i)] = region; rg.needsUpdate = true; }
         });
       }
       if (!n) { this.scene.remove(pivot); return; }
-      G.parts.push({ key, pivot, axis: side ? 'y' : 'z', max: THREE.MathUtils.degToRad(def.angle) * (side || def.dir || 1), cur: 0 });
+      G.parts.push({ key, pivot, axis: side ? 'y' : 'z', max: THREE.MathUtils.degToRad(def.angle) * (side || def.dir || 1), cur: 0, light });
     };
-    make('frunk', P.hood, 0, 1); make('trunk', P.gate, 0, 2);
-    make('df', P.door_f, -1, 3); make('dr', P.door_r, -1, 4); make('pf', P.door_f, 1, 5); make('pr', P.door_r, 1, 6);
+    make('frunk', P.hood, 0, 1, at(.86, .62, .5)); make('trunk', P.gate, 0, 2, at(.13, .66, .5));
+    make('df', P.door_f, -1, 3, at(.56, .68, .34)); make('dr', P.door_r, -1, 4, at(.36, .68, .34));
+    make('pf', P.door_f, 1, 5, at(.56, .68, .66)); make('pr', P.door_r, 1, 6, at(.36, .68, .66));
     G.gatePart = G.parts.some(p => p.key === 'trunk');
+    // courtesy light: comes on inside the car where something is open, so the cabin, the cargo area and the front trunk
+    // are seen as spaces and not as black holes (one light, it moves to what is open)
+    if (G.parts.length) { G.courtesy = new THREE.PointLight(0xfff3e4, 0, 3.4, 1.4); G.courtesy.position.copy(at(.45, .68, .5)); this.scene.add(G.courtesy); }
+    // front trunk: cover and tub under the hood, lying in the slope of the hood (hinge at the back, nose lower)
+    if (P.hood && P.hood.tub && G.parts.some(p => p.key === 'frunk')) {
+      const [x0, y0, x1, y1, z0, z1] = P.hood.tub, a = at(x0, y0, .5), b = at(x1, y1, .5);
+      const tub = frunkTub(a.distanceTo(b), (z1 - z0) * W); tub.position.copy(a).add(b).multiplyScalar(.5);
+      tub.rotation.z = Math.atan2(b.y - a.y, b.x - a.x); this.scene.add(tub); G.tub = tub;
+    }
     // with a real tailgate piece the painted-on outline of the trunk (aTrunk + gftTrunk in the shader) is not needed any more
     if (G.gatePart) (mats[paint] || []).forEach(o => { const a = o.geometry.attributes.aTrunk; if (a) { a.array.fill(0); a.needsUpdate = true; } });
   }
@@ -605,7 +620,7 @@ export class CarScene {
   _partsFrame(now) {
     const G = this.G, op = this.state.open || {}; if (!G.parts || !G.parts.length) return false;
     const dt = Math.min(.1, (now - (this._partsAt || now)) / 1000); this._partsAt = now;
-    let moving = false, k = 0;
+    let moving = false, k = 0, sum = 0; const where = this._lightAt ||= new THREE.Vector3(); where.set(0, 0, 0);
     for (const p of G.parts) {
       const want = op[p.key] ? 1 : 0;
       if (p.cur !== want) {
@@ -613,9 +628,11 @@ export class CarScene {
         p.pivot.rotation[p.axis] = p.max * p.cur * p.cur * (3 - 2 * p.cur); moving = true;
       }
       k = Math.max(k, p.cur * (p.key === 'frunk' ? .45 : 1));   // the hood needs less room than a door or the tailgate
+      if (p.light && p.cur > 0) { where.addScaledVector(p.light, p.cur); sum += p.cur; }
     }
     if (moving) {
       this.renderer.shadowMap.needsUpdate = true; G.reflNeed = 3;
+      if (G.courtesy) { if (sum > 0) G.courtesy.position.copy(where).multiplyScalar(1 / sum); G.courtesy.intensity = Math.min(1, sum) * (this.state.dark ? 2.6 : 1.8); }
       this._openK = k * k * (3 - 2 * k);
       if (!G.userAt && !G.homing && !G.intro) this.goHome(true);   // the camera backs off with the opening door (not while the user turns the car)
     }
@@ -674,6 +691,7 @@ export class CarScene {
     this.paintMat.color.set(p.hex); this.paintMat.metalness = p.m; this.paintMat.roughness = p.r;
     // pintura brilhante: verniz espesso e reflexos nítidos das faixas de luz do estúdio
     this.paintMat.envMapIntensity = p.light ? 1 : 1.25; this.paintMat.clearcoat = 1; this.paintMat.clearcoatRoughness = .04; this.paintMat.needsUpdate = true;
+    if (this._hoodInside) this._hoodInside.color.set(p.hex).multiplyScalar(.82);   // underside of the hood: body colour, duller
     this.G.reflNeed = 3;
   }
   setTheme(dark) { if (this.state.dark === dark && this._themed) return; this._themed = !!this.G.ground && !!this.G.box; this.state.dark = dark; this._applyTheme(); }

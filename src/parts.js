@@ -52,22 +52,48 @@ export function carve(o, box, pick) {
   return m;
 }
 
-// Wheel cover of the Model Y Standard (18" "Aperture"): a flat black disc with five swept blades and a seven-sided hub.
-// Built in the XY plane, facing +Z, centre at the origin. r = radius in metres.
-export function apertureCover(r) {
+// Wheel cover of the Model Y Standard (18" "Aperture"), after Tesla's own pictures: satin black, a seven-sided hub cap on a
+// seven-sided raised centre, seven slim spokes with chamfered edges that leave the centre at a slant (they do not point at
+// the middle) and end bluntly just inside the rim, and a shallow dish of seven flat fields between them.
+// Built in the XY plane, facing +Z, centre at the origin. r = radius of the cover in metres, wall = outer radius of the
+// tyre wall drawn around it (the model's own rim is bigger than 18", so the wall hides the difference).
+export function apertureCover(r, wall, tyre) {
+  const grp = new THREE.Group(), N = 7, step = Math.PI * 2 / N, v2 = p => new THREE.Vector2(p[0], p[1]);
+  // "Black" here is a dark grey a shade under the tyre's: pure black would be a hole in the picture, on a dark stage even more.
+  // The shape comes from the light on the chamfers and the seven fields, so little metal and a soft gloss.
+  const satin = new THREE.MeshStandardMaterial({ color: 0x3b3c40, roughness: .36, metalness: .2, envMapIntensity: 1.3, side: THREE.DoubleSide });
+  const field = new THREE.MeshStandardMaterial({ color: 0x2a2b2e, roughness: .55, metalness: .15, side: THREE.DoubleSide, flatShading: true });
+  const rubber = tyre || new THREE.MeshStandardMaterial({ color: 0x424242, roughness: .9, side: THREE.DoubleSide });
+  const lathe = (pts, seg, mat) => { const m = new THREE.Mesh(new THREE.LatheGeometry(pts.map(v2), seg), mat); m.rotation.x = Math.PI / 2; grp.add(m); return m; };
+  // the lathe starts at +Z of its own frame, which is "down" here: a corner of every seven-sided part points down, as on the car
+  lathe([[r * .3, .0075], [r * .86, .0005]], N, field);                                    // dish: seven flat fields
+  lathe([[r * .7, -.001], [r * .9, 0], [r * .975, -.003], [r, -.012]], 72, satin);        // smooth outer ring with a rolled edge
+  if (wall > r) lathe([[r * .985, -.010], [(r + wall) / 2, -.002], [wall, -.012]], 72, rubber);   // tyre wall around the cover
+  const prism = (top, bottom, h, z) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(top, bottom, h, N), satin); m.rotation.x = Math.PI / 2; m.position.z = z + h / 2; grp.add(m); return m; };
+  prism(r * .31, r * .37, .010, .004);     // raised centre the spokes grow out of
+  prism(r * .17, r * .21, .010, .014);     // hub cap
+  // spoke: a slim bar, a little wider at the rim, cut off at a slant; its line passes beside the centre (offset), which gives the turbine look
+  // (the flat top is narrow, the chamfers on both sides are wide: they are what one sees)
+  const off = r * .15, a0 = r * .2, a1 = r * .875, w0 = r * .065, w1 = r * .1, bev = r * .036;
+  const shape = new THREE.Shape([[a0, off - w0 / 2], [a1, off - w1 / 2], [a1 - r * .05, off + w1 / 2], [a0, off + w0 / 2]].map(v2));
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: .003, bevelEnabled: true, bevelThickness: .008, bevelSize: bev, bevelSegments: 1, steps: 1 });
+  for (let i = 0; i < N; i++) { const s = new THREE.Mesh(geo, satin); s.rotation.z = -Math.PI / 2 + i * step; s.position.z = .006; grp.add(s); }   // along the folds of the dish
+  grp.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+  return grp;
+}
+
+// Front trunk under the hood: a dark cover with a rounded opening and the tub below it (the model has nothing there).
+// len, wid: size of the cover in metres; the group lies in its own XZ plane (x forward), origin at the centre of the cover.
+export function frunkTub(len, wid) {
   const grp = new THREE.Group();
-  const base = new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: .7, metalness: .1, side: THREE.DoubleSide });
-  const blade = new THREE.MeshStandardMaterial({ color: 0x1d1e21, roughness: .36, metalness: .3 });
-  const hub = new THREE.MeshStandardMaterial({ color: 0x161719, roughness: .3, metalness: .35 });
-  // dished disc: a very flat cone so the light runs over it, with a rounded rim
-  const disc = new THREE.Mesh(new THREE.LatheGeometry([[0, .012], [r * .2, .012], [r * .55, .006], [r * .9, 0], [r * .97, -.004], [r, -.014]].map(p => new THREE.Vector2(p[0], p[1])), 56), base);
-  disc.rotation.x = Math.PI / 2; grp.add(disc);
-  // five wide blades from the hub to the rim, swept back; the narrow gaps between them are the dark "apertures"
-  const pt = (rad, deg) => new THREE.Vector2(Math.cos(deg * Math.PI / 180) * rad, Math.sin(deg * Math.PI / 180) * rad);
-  const shape = new THREE.Shape([pt(r * .21, -24), pt(r * .21, 14), pt(r * .58, 34), pt(r * .93, 54), pt(r * .93, 4), pt(r * .58, -6)]);
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: .005, bevelEnabled: true, bevelThickness: .004, bevelSize: .004, bevelSegments: 1, steps: 1 });
-  for (let i = 0; i < 5; i++) { const b = new THREE.Mesh(geo, blade); b.rotation.z = i * Math.PI * 2 / 5; b.position.z = .004; grp.add(b); }
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(r * .21, r * .24, .014, 7), hub); cap.rotation.x = Math.PI / 2; cap.position.z = .016; grp.add(cap);
+  const cover = new THREE.MeshStandardMaterial({ color: 0x1c1d20, roughness: .8, side: THREE.DoubleSide });
+  const tub = new THREE.MeshStandardMaterial({ color: 0x141517, roughness: .92, side: THREE.BackSide });
+  const round = (w, h, rad) => { const s = new THREE.Shape(), x = -w / 2, y = -h / 2; s.moveTo(x + rad, y); s.lineTo(x + w - rad, y); s.quadraticCurveTo(x + w, y, x + w, y + rad); s.lineTo(x + w, y + h - rad); s.quadraticCurveTo(x + w, y + h, x + w - rad, y + h); s.lineTo(x + rad, y + h); s.quadraticCurveTo(x, y + h, x, y + h - rad); s.lineTo(x, y + rad); s.quadraticCurveTo(x, y, x + rad, y); return s; };
+  const tl = len * .52, tw = wid * .62, tx = len * .06, depth = .26;   // the tub sits a little towards the front
+  const plate = round(len, wid, .09);
+  plate.holes.push(new THREE.Path(round(tl, tw, .07).getPoints(8).map(p => new THREE.Vector2(p.x + tx, p.y))));
+  const top = new THREE.Mesh(new THREE.ShapeGeometry(plate, 8), cover); top.rotation.x = -Math.PI / 2; grp.add(top);   // shape XY → ground plane XZ
+  const box = new THREE.Mesh(new THREE.BoxGeometry(tl, depth, tw), tub); box.position.set(tx, -depth / 2 - .002, 0); grp.add(box);
   grp.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
   return grp;
 }
