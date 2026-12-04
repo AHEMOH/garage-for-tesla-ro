@@ -12,8 +12,8 @@ A fork of [Garage for Tesla](https://github.com/diogopires21-alt/garage-for-tesl
 - **Info panel** in read-only mode, in the same frosted glass as the menu: **Security** (one summary line, then lock, doors, windows, frunk, trunk, charge port, Sentry), **Charging**, **Climate** and **Vehicle**. Beside the car on wide cards, a strip of columns under the car on narrower ones. Values that are unknown or unavailable are left out.
 - **Tags show the state**: a closed frunk says "Closed", not "Open" (the action). Open is orange.
 - **The empty menu disappears**: with nothing to control there is no empty "Controls" panel and no menu button, and the car is centred in the whole card.
-- **Doors, frunk and tailgate really open** on the Model Y (2025+) models: an open door swings out on its hinge with its window, handle and mirror, the hood and the tailgate lift, and the camera backs off a little so everything stays in the picture. The orange pulse stays on the open part.
-- **Model Y Standard (2026)** as its own `car_model`: no light bar across the front, a plain tailgate with a narrow black strip between the tail lamps, 18" wheels with the black "Aperture" covers.
+- **Doors, frunk and tailgate really open** on the Model Y (2025+) models: an open door swings out on its hinge with its window, handle, mirror and inner panel, the hood and the tailgate lift, and the camera backs off a little so everything stays in the picture. A courtesy light comes on inside, so you look into the cabin, the cargo area and the front trunk (with its tub) instead of into a black hole. The orange pulse stays on the open part.
+- **Model Y Standard (2026)** as its own `car_model`: no light bar across the front, a plain tailgate with a narrow black strip between the tail lamps, 18" wheels with the black "Aperture" covers (seven slanted spokes, seven-sided hub).
 - **Licence plate**: `plate: "GF T 2026E"` writes your plate on the front and the rear plate of the Model Y models; `plate_country: D` adds the blue EU band.
 - **`language`**: `en`, `de` or `pt`, independent of the Home Assistant profile language.
 - **`fps`**: optional frame limit for tablets that show the card all day.
@@ -22,6 +22,10 @@ A fork of [Garage for Tesla](https://github.com/diogopires21-alt/garage-for-tesl
 Without `readonly` the card behaves like the original 1.6.0, except for the tag texts, the hidden empty menu and the doors and lids that open on the Model Y (2025+).
 
 ![Model Y Standard with the driver door, the frunk and the tailgate open](docs/open-parts.png)
+
+| From the side | Into the cargo area | Wheel cover |
+|---|---|---|
+| ![Driver door open, seen from the side](docs/open-parts-side.png) | ![Tailgate open, seen from behind](docs/open-parts-rear.png) | ![Wheel cover of the Model Y Standard](docs/wheel-cover.png) |
 
 ### Read-only mode
 
