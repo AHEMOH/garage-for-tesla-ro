@@ -125,6 +125,8 @@ The card does not log in to Tesla. It reads the entities that your Tesla integra
 
 The card editor shows which car and which integration the card is using, under the **Car** field.
 
+After a restart of Home Assistant, Tesla Fleet has no data about a sleeping car until it wakes up, and it then reports the frunk and the trunk as open. While the car's lock has no state, the card treats an open frunk or trunk as unknown: it shows them shut in 3D and leaves them out of the list instead of warning that they are open.
+
 ### TeslaMate
 
 TeslaMate can create the car in Home Assistant by itself (MQTT discovery, see the [TeslaMate docs](https://docs.teslamate.org/docs/integrations/home_assistant)). The card then finds it like any other Tesla:

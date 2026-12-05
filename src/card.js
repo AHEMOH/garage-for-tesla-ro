@@ -8,7 +8,7 @@ import { INFO_SECTIONS, INFO_TITLES, infoHtml } from './info.js';
 import { ChargeStats } from './stats.js';
 import { MiniMap } from './minimap.js';
 
-export const VERSION = '1.6.0-ro.4';
+export const VERSION = '1.6.0-ro.5';
 // Fork of Garage for Tesla (Diogo Pires, MIT): its own element name, so both cards can be installed side by side
 const TAG = 'garage-for-tesla-ro-card';
 const modelInfo = key => MODELS[key] || MODELS[DEFAULT_MODEL];
@@ -302,6 +302,9 @@ class GarageForTeslaCard extends HTMLElement {
   _ent(key) { const o = this._config.entities && this._config.entities[key]; return o || this._map[key]; }
   _st(key) {
     const id = this._ent(key), s = id ? this._hass.states[id] : undefined, o = this._optim[key];
+    // Tesla Fleet after a restart of Home Assistant, car asleep: no vehicle data until the car wakes up, and the frunk
+    // and the trunk then say "open" (a missing value counts as "not closed"). Without data they are unknown, not open.
+    if (s && (key === 'frunk' || key === 'trunk') && s.state === 'open' && this._noData()) return { ...s, state: 'unknown' };
     if (!o || !s) return s;
     // estado pedido pelo utilizador enquanto o HA não confirma (a Tesla Custom só lê o carro de 11 em 11 min, issue #1)
     const confirmed = o.on ? s.state !== 'off' && !BAD.has(s.state) : s.state === 'off';
@@ -309,6 +312,8 @@ class GarageForTeslaCard extends HTMLElement {
     return { ...s, state: o.state };
   }
   _ok(key) { const s = this._st(key); return s && !BAD.has(s.state) ? s : null; }
+  // the car's data are missing: its lock has no state (Tesla Fleet right after a restart of HA while the car sleeps)
+  _noData() { const id = this._ent('lock'), l = id && this._hass.states[id]; return !!l && BAD.has(l.state); }
   _num(key) { const s = this._ok(key); const n = s ? parseFloat(s.state) : NaN; return isNaN(n) ? null : n; }
   _unit(key) { const s = this._st(key); return (s && s.attributes.unit_of_measurement) || ''; }
   // language option (en, de, pt): texts and number format; without it the card follows Home Assistant
@@ -572,10 +577,10 @@ class GarageForTeslaCard extends HTMLElement {
       const b = el.querySelector('b'); if (b) { b.textContent = this._t('i_lock'); el.querySelector('small').textContent = txt; }
     } });
     const cover = (k, label, icon) => (el, s) => {
-      const open = s && s.state === 'open';
+      const open = s && s.state === 'open', known = !!s && !BAD.has(s.state);
       el.querySelector('ha-icon').setAttribute('icon', icon);
       el.querySelector('b').textContent = this._t(label);
-      el.querySelector('small').textContent = this._t(open ? 'open' : 'closed');   // the state, not the action ("Open" read as "is open")
+      el.querySelector('small').textContent = known ? this._t(open ? 'open' : 'closed') : '';   // the state, not the action ("Open" read as "is open"); nothing when unknown
       el.classList.toggle('warn', open);
     };
     add('frunk', 'frunk', { h: 46, hc: 30, update: cover('frunk', 'frunk', 'mdi:car-select') });
