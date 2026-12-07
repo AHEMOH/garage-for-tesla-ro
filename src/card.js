@@ -4,11 +4,12 @@ import { t, lang } from './i18n.js';
 import './editor.js';
 import { CarScene } from './scene.js';
 import { REPO, client, feedbackUrl } from './feedback.js';
-import { INFO_SECTIONS, INFO_TITLES, infoHtml } from './info.js';
+import { INFO_SECTIONS, INFO_TITLES, INFO_WIDE, infoHtml } from './info.js';
 import { ChargeStats } from './stats.js';
+import { TripStats } from './trips.js';
 import { MiniMap } from './minimap.js';
 
-export const VERSION = '1.6.0-ro.5';
+export const VERSION = '1.6.0-ro.6';
 // Fork of Garage for Tesla (Diogo Pires, MIT): its own element name, so both cards can be installed side by side
 const TAG = 'garage-for-tesla-ro-card';
 const modelInfo = key => MODELS[key] || MODELS[DEFAULT_MODEL];
@@ -47,7 +48,7 @@ class GarageForTeslaCard extends HTMLElement {
   static getConfigElement() { return document.createElement(TAG + '-editor'); }
   static getStubConfig(hass) { const id = findTeslaVehicle(hass); return id ? { device_id: id, color: 'pearl_white' } : { color: 'pearl_white' }; }
 
-  constructor() { super(); this.attachShadow({ mode: 'open' }); this._rows = []; this._busy = new Set(); this._optim = {}; this._seatMode = {}; this._infoEls = []; this._stats = new ChargeStats(); }   // _seatMode: bancos com ventilação, 'heat' ou 'cool' (o que acontece ao escolher um nível)
+  constructor() { super(); this.attachShadow({ mode: 'open' }); this._rows = []; this._busy = new Set(); this._optim = {}; this._seatMode = {}; this._infoEls = []; this._stats = new ChargeStats(); this._tripStats = new TripStats(); }   // _seatMode: bancos com ventilação, 'heat' ou 'cool' (o que acontece ao escolher um nível)
 
   setConfig(config) {
     if (!config) throw new Error('Invalid configuration');
@@ -153,7 +154,7 @@ class GarageForTeslaCard extends HTMLElement {
     const r = this.$.root, w = r.clientWidth, c = this._config || {};
     // Info panel (read-only): beside the car on wide cards ("side"), otherwise a strip of columns under the car ("strip").
     // Without the 388 px menu the card can stay in its wide look for longer, so the phone layout starts at 640 px instead of 860.
-    const info = !!this._infoOn, n = Math.max(1, this._infoEls.filter(x => x.html).length);
+    const info = !!this._infoOn, n = Math.max(1, this._infoEls.filter(x => x.html && !INFO_WIDE.includes(x.s)).length);
     const narrow = w > 0 && w < (info ? 640 : 860);
     const side = info && !narrow && (c.info_position === 'side' || (c.info_position !== 'bottom' && w >= 1100));
     const strip = info && !side, float = strip && !narrow;   // on phones the strip sits below the stage instead of over it
@@ -162,9 +163,9 @@ class GarageForTeslaCard extends HTMLElement {
     r.classList.toggle('has-info', info); r.classList.toggle('info-side', side); r.classList.toggle('info-strip', strip);
     if (info) {
       const cols = side ? (n > 2 ? 2 : 1) : Math.min(narrow ? 2 : 4, n);
-      r.style.setProperty('--info-cols', cols); r.style.setProperty('--info-w', (cols * 214 + 16) + 'px');
+      r.style.setProperty('--info-cols', cols); r.style.setProperty('--info-w', (cols * (side ? 236 : 214) + 16) + 'px');
       // one row of sections: each gets the width its longest rows need, not a quarter each
-      const vis = this._infoEls.filter(x => x.html), share = { security: 1.2, charging: 1.3, climate: 1, vehicle: .9 };
+      const vis = this._infoEls.filter(x => x.html && !INFO_WIDE.includes(x.s)), share = { charging: 1.2, drive: 1.2, vehicle: 1 };
       r.style.setProperty('--info-tpl', float && cols === vis.length ? vis.map(x => `minmax(0,${share[x.s] || 1}fr)`).join(' ') : `repeat(${cols},minmax(0,1fr))`);
     }
     if (c.height) r.style.setProperty('--gft-h', c.height);
@@ -180,7 +181,7 @@ class GarageForTeslaCard extends HTMLElement {
     this.$.tags.style.display = tg === 'none' ? 'none' : '';
     const ih = float ? this.$.info.offsetHeight + 12 : 0;
     r.style.setProperty('--info-h', ih + 'px');
-    for (const x of this._tagEls || []) x.el.style.setProperty('--h', (strip ? x.hc : x.h) + 'px');   // less room above the car: shorter stems
+    for (const x of this._tagEls || []) x.hb = strip ? x.hc : x.h;   // less room above the car: shorter stems (set in _placeTags)
     const right = narrow ? 0 : side ? this.$.info.offsetWidth * ui + 16 : info || this._noMenu ? 0 : this.$.menu.offsetWidth + 16;   // what the panel or the menu covers on the right
     if (this._scene) {
       const hd = this.$.hdr;
@@ -188,6 +189,7 @@ class GarageForTeslaCard extends HTMLElement {
       this._scene.setInsets(this.$.foot.offsetHeight + 8 + ih, top, narrow, right, float ? { w: .88, h: .72 } : null);
     }
     this._placeMap(side, ih, right);
+    this._placeTags();
   }
 
   // ---------- mini-map ----------
@@ -227,6 +229,10 @@ class GarageForTeslaCard extends HTMLElement {
   // New picture only if something changed (MiniMap decides); the position is the one Home Assistant already has.
   _renderMap() {
     const b = this._mapBox, h = this._hass; if (!b || !h || !this._map) return;
+    // The panel's first reads of the recorder are still on their way: the panel is about to grow and the picture would be
+    // drawn twice. Wait for them (at most 3 s); when they arrive the card is drawn again and the picture with it.
+    const first = (this._stats._busy && !this._stats.data) || (this._tripStats._busy && !this._tripStats.data);
+    if (first) { const t0 = this._mapT0 || (this._mapT0 = Date.now()), left = 3000 - (Date.now() - t0); if (left > 0) { clearTimeout(this._mapWait); this._mapWait = setTimeout(() => this._renderMap(), left + 10); return; } }
     const loc = this._ok('location'), a = (loc && loc.attributes) || {}, lat = parseFloat(a.latitude), lon = parseFloat(a.longitude);
     const sh = this._ok('shift'), driving = !!sh && /^[drn]$/i.test(sh.state);
     const span = +this._config.map_span > 0 ? +this._config.map_span : driving ? 1500 : 400;   // parked: the street; driving: the neighbourhood
@@ -378,7 +384,7 @@ class GarageForTeslaCard extends HTMLElement {
     this._renderHeader();
     const footChanged = this._renderFoot();
     this._rows.forEach(r => r.update()); this._scs.forEach(s => s.update());
-    this._tagEls.forEach(x => { x.update(); const p = x.el.querySelector('.pill'); x.pw = p ? p.offsetWidth * (this._ui || 1) : 0; });   // pw: how wide the label is on screen
+    this._tagEls.forEach(x => { x.update(); const p = x.el.querySelector('.pill'); x.pw = p ? p.offsetWidth * (this._ui || 1) : 0; x.ph = p ? p.offsetHeight * (this._ui || 1) : 0; });   // pw, ph: how big the label is on screen
     const infoChanged = this._renderInfo();
     if (rebuilt || footChanged || infoChanged) this._layout(); else this._renderMap();
     this._syncScene();
@@ -539,17 +545,23 @@ class GarageForTeslaCard extends HTMLElement {
   // true = a section appeared or disappeared (the layout has to be redone); row changes resize the panel, which the ResizeObserver sees
   _renderInfo() {
     if (!this._infoOn) return false;
-    if (this._infoEls.some(x => x.s === 'charging')) this._stats.poll(this._hass, this._ent('energy_added'), this._ent('odometer'), /^mi/i.test(this._unit('odometer')) ? 'mi' : 'km', () => { if (this._built && this._hass) this._render(); });
-    let changed = false;
+    if (this._infoEls.some(x => x.s === 'drive')) this._tripStats.poll(this._hass, { odo: this._ent('odometer'), range: this._ent('range'), battery: this._ent('battery'), charging: this._ent('charging') }, this._cap(), () => { if (this._built && this._hass) this._render(); });
+    if (this._infoEls.some(x => x.s === 'charging')) this._stats.poll(this._hass, this._ent('energy_added'), () => { if (this._built && this._hass) this._render(); });
+    let changed = false, touched = false;
+    const h0 = this.$.info.offsetHeight;
     for (const x of this._infoEls) {
       const html = infoHtml(this, x.s);
       if (html === x.html) continue;
       if (!html !== !x.html) changed = true;
-      x.html = html; x.body.innerHTML = html; x.el.hidden = !html;
+      touched = true; x.html = html; x.body.innerHTML = html; x.el.hidden = !html;
     }
-    return changed;
+    // new rows (statistics, drives) make the panel taller: the car, the labels and the map move now, not a frame later
+    return changed || (touched && this.$.info.offsetHeight !== h0);
   }
   _chargeStats() { return this._stats.data; }
+  _tripData() { return this._tripStats.data; }
+  // usable battery in kWh, for the consumption estimate: battery_kwh, else a typical figure (Model Y Standard about 60)
+  _cap() { const c = this._config, n = +c.battery_kwh; return n > 10 && n < 250 ? n : /standard/.test(c.car_model || '') ? 60 : 75; }
 
   // ---------- etiquetas 3D ----------
   _buildTags() {
@@ -613,6 +625,9 @@ class GarageForTeslaCard extends HTMLElement {
       // a label never leaves the card: near an edge it slides sideways over its stem
       const half = (x.pw || 0) / 2, dx = half ? Math.round(Math.max(8 + half - p.x, Math.min(0, W - 8 - half - p.x))) : 0;
       if (dx !== x.dx) { x.dx = dx; x.el.style.setProperty('--dx', dx + 'px'); }
+      // nor at the top: with a tall panel under the car the stem gets shorter instead
+      const hb = x.hb || x.h, top = p.y - hb - (x.ph || 0), hs = top < 6 ? Math.max(8, Math.round(hb + top - 6)) : hb;
+      if (hs !== x.hs) { x.hs = hs; x.el.style.setProperty('--h', hs + 'px'); }
     }
   }
 

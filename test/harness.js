@@ -277,6 +277,11 @@ const mkFleetDE = () => {
     ['switch.' + Y + 'entfrosten', 'climate_state_defrost_mode', on('defrost'), {}],
     ['select.' + Y + 'lenkradheizung', 'climate_state_steering_wheel_heat_level', q.get('wheel') ? 'high' : 'off', { options: ['off', 'low', 'high'] }],
     ['select.' + Y + 'sitzheizung_vorne_links', 'climate_state_seat_heater_left', q.get('sfl') || 'off', seat],
+    ['switch.' + Y + 'automatische_sitzklimatisierung_links', 'climate_state_auto_seat_climate_left', 'on', {}],
+    ['switch.' + Y + 'automatische_sitzklimatisierung_rechts', 'climate_state_auto_seat_climate_right', 'off', {}],
+    ['switch.' + Y + 'automatische_lenkradheizung', 'climate_state_auto_steering_wheel_heat', 'off', {}],
+    // the last trip as Tesla Drive Tracker keeps it (on the car's device); ?notrip=1: no such integration
+    ...(q.get('notrip') ? [] : [['sensor.' + Y + 'trip_distance', 'trip_distance', '51.0', { unit_of_measurement: 'km' }], ['sensor.' + Y + 'trip_duration', 'trip_duration', '50', { unit_of_measurement: 'min' }]]),
     ['select.' + Y + 'sitzheizung_vorne_rechts', 'climate_state_seat_heater_right', q.get('sfr') || 'off', seat],
     ['select.sitzheizung_hinten_links', 'climate_state_seat_heater_rear_left', 'unavailable', seat],
     ['select.sitzheizung_hinten_rechts', 'climate_state_seat_heater_rear_right', 'unavailable', seat],
@@ -309,6 +314,7 @@ const wsLog = []; window.__ws = wsLog;
 async function callWS(msg) {
   wsLog.push(msg);
   if (q.get('statsfail')) throw new Error('recorder not loaded');
+  if (msg.type === 'history/history_during_period') return history(msg);
   if (msg.type !== 'recorder/statistics_during_period') throw new Error('Unknown command: ' + msg.type);
   if (q.get('stats') === '0') return {};
   const d = new Date(), day0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), out = {};
@@ -318,6 +324,33 @@ async function callWS(msg) {
   }
   return out;
 }
+// The recorder's history of the last 48 h, in the compressed form of the WebSocket ({ s, lu }), invented:
+// yesterday a 28 km trip, then a charge to 80 %; today, two hours ago, 51 km (rated range 4.47 km per %, so with 60 kWh
+// that is about 17.8 kWh/100 km), and since then 1 % lost while parked. ?hist=0: nothing recorded.
+const TODAY_KM = 51;
+function history(msg) {
+  if (q.get('hist') === '0') return {};
+  const now = Date.now(), H = 3600000, ev = [];   // [time, odometer, battery %, charging]
+  let odo = 1190, bat = 72, chg = 'disconnected';
+  const put = t => ev.push([t, odo, bat, chg]);
+  put(now - 40 * H);
+  for (let i = 1; i <= 4; i++) { odo += 7; bat -= 2; put(now - 30 * H + i * 600000); }   // yesterday: 28 km
+  chg = 'charging'; put(now - 26 * H); bat = 80; put(now - 24.2 * H); chg = 'complete'; put(now - 24 * H);
+  bat = 79.4; put(now - 20 * H);
+  const t0 = now - 2 * H; put(t0);
+  for (let i = 1; i <= 5; i++) { odo += TODAY_KM / 5; bat -= 15.1 / 5; put(t0 + i * 600000); }   // today: 51 km, 15.1 % of 60 kWh
+  bat -= 1; put(now - 10 * 60000);
+  const id = tk => Object.keys(entities).find(e => entities[e].translation_key === tk && msg.entity_ids.includes(e));
+  const out = {}, mk = (e, f) => { if (e) out[e] = ev.map(([t, o, b, c]) => ({ s: String(f(o, b, c)), lu: t / 1000 })); };
+  mk(id('vehicle_state_odometer'), o => o.toFixed(3));
+  mk(id('charge_state_battery_range'), (o, b) => (b * 4.47).toFixed(5));
+  mk(id('charge_state_battery_level'), (o, b) => Math.round(b));
+  mk(id('charge_state_usable_battery_level'), (o, b) => Math.round(b));
+  mk(Object.keys(entities).find(e => e.startsWith('sensor.') && entities[e].translation_key === 'charge_state_charging_state' && msg.entity_ids.includes(e)), (o, b, c) => c);
+  return out;
+}
+window.__todayKm = (() => { const d = new Date(); return Date.now() - 2 * 3600000 > new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() ? TODAY_KM : null; })();
+
 // Map tiles for the mini-map, as Home Assistant's map_tiles proxy would serve them: every request gets the same invented
 // vector tile (a street grid, a main road, a railway, a river, a park, houses), written here with a tiny protobuf writer.
 // No network and no real place. ?mapfail=1: the proxy does not exist (older Home Assistant). window.__fetch lists the requests.

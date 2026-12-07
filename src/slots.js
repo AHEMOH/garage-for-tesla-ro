@@ -51,6 +51,13 @@ export const SLOTS = {
   cop_active:    { d: 'binary_sensor', kind: 'info', tk: ['climate_state_cabin_overheat_protection_actively_cooling'] },
   precond:       { d: 'binary_sensor', kind: 'info', tk: ['climate_state_is_preconditioning'] },
   batt_heater:   { d: 'binary_sensor', kind: 'info', tk: ['charge_state_battery_heater_on'] },
+  // automatic seat / steering wheel heating (Tesla Fleet): shown as "Auto" on the climate tiles
+  auto_seat_l:   { d: 'switch', kind: 'info', tk: ['climate_state_auto_seat_climate_left'] },
+  auto_seat_r:   { d: 'switch', kind: 'info', tk: ['climate_state_auto_seat_climate_right'] },
+  auto_wheel:    { d: 'switch', kind: 'info', tk: ['climate_state_auto_steering_wheel_heat'] },
+  // the last trip, from integrations that keep one (e.g. Tesla Drive Tracker): distance and duration
+  trip_dist:     { d: 'sensor', kind: 'info', tk: ['trip_distance'] },
+  trip_min:      { d: 'sensor', kind: 'info', tk: ['trip_duration'] },
   // navigation: where the car is being navigated to (a tracker with the coordinates of the destination) and what the
   // car says about the way there. Tesla Fleet has the first three; the others exist in some integrations only.
   dest:          { d: 'device_tracker', kind: 'info', tk: ['route', 'destination'] },

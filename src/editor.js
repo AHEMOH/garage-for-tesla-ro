@@ -37,6 +37,7 @@ class GarageForTeslaCardEditor extends HTMLElement {
         { name: 'release_notes', selector: { boolean: {} } },
         { name: 'tags', selector: { select: { mode: 'dropdown', options: ['auto', 'always', 'alerts', 'none'].map(k => ({ value: k, label: this._tr('tg_' + k) })) } } },
         { name: 'scale', selector: { number: { min: 0.7, max: 2, step: 0.05, mode: 'box' } } },
+        { name: 'battery_kwh', selector: { number: { min: 20, max: 200, step: 0.5, mode: 'box', unit_of_measurement: 'kWh' } } },
       ] : [
         { name: 'shortcuts', selector: { select: { multiple: true, mode: 'list', options: actions.map(opt) } } },
         { name: 'menu', selector: { select: { multiple: true, mode: 'list', options: actions.filter(k => k === 'climate' || !sc.includes(k)).map(opt) } } },

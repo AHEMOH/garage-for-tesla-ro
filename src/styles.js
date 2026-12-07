@@ -258,6 +258,51 @@ a.ir:active .v{opacity:.6}
 .root.light .ir.warn .v,.root.light .isum.warn{color:#b25400}
 .root.light .ir.ok .v,.root.light .isum.ok{color:#1d8a3e}
 .root.light .ir.hl .v{color:#0060df}
+/* the shield (security at a glance) and the climate tiles: over the whole width of the panel, without a title */
+.isec-security,.isec-climate{grid-column:1 / -1}
+.isec-security .it,.isec-climate .it{display:none}
+.isum.hero{gap:12px;font-size:21px;line-height:27px;padding:12px 16px;margin:0;border-radius:18px;background:color-mix(in srgb,currentColor 13%,transparent);border:1px solid color-mix(in srgb,currentColor 32%,transparent)}
+.isum.hero ha-icon{--mdc-icon-size:34px}
+.isum.hero span{white-space:normal;overflow:visible}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.pl{display:inline-flex;align-items:center;gap:6px;padding:5px 12px 5px 9px;border-radius:999px;font-size:12.5px;font-weight:600;line-height:18px;background:var(--tile);border:1px solid var(--tile-b);color:var(--fg);white-space:nowrap}
+.pl ha-icon{--mdc-icon-size:16px;flex:none}
+.pl.dim{color:var(--fg2);font-weight:500}
+.pl.hl{color:var(--blue);background:color-mix(in srgb,var(--blue) 16%,transparent)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(82px,1fr));gap:8px}
+.tile{display:flex;flex-direction:column;gap:3px;min-width:0;padding:9px 10px 8px;border-radius:14px;background:var(--tile);border:1px solid var(--tile-b);--tc:var(--fg)}
+.tile>ha-icon{--mdc-icon-size:20px;color:var(--tc)}
+.tile b{font-size:11.5px;font-weight:600;line-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .big{font-size:22px;font-weight:700;line-height:26px;font-variant-numeric:tabular-nums}
+.tile .lv{display:flex;gap:4px;height:26px;align-items:center}
+.tile .lv i{flex:1;height:6px;border-radius:3px;background:var(--fg3)}
+.tile .lv i.on{background:var(--tc)}
+.tile small{font-size:11px;line-height:15px;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile.off>ha-icon,.tile.off b,.tile.off .big{opacity:.55}
+.tile{position:relative}
+.tile .au{position:absolute;top:8px;right:8px;font-style:normal;font-size:9.5px;font-weight:700;letter-spacing:.3px;line-height:14px;padding:0 5px;border-radius:5px;color:var(--fg2);border:1px solid var(--fg3)}
+.tile.heat{--tc:var(--red);background:color-mix(in srgb,var(--red) 15%,transparent);border-color:color-mix(in srgb,var(--red) 35%,transparent)}
+.tile.cool,.tile.on{--tc:var(--blue);background:color-mix(in srgb,var(--blue) 15%,transparent);border-color:color-mix(in srgb,var(--blue) 35%,transparent)}
+/* the strip under the car (cards of about 800 px): shield and pills on one line, low tiles */
+.root.info-strip .isec-security .ib{display:flex;align-items:center;gap:10px;min-width:0}
+.root.info-strip .isum.hero{flex:1;min-width:0;font-size:15px;line-height:20px;padding:6px 12px;border-radius:14px}
+.root.info-strip .isum.hero span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.root.info-strip .isum.hero ha-icon{--mdc-icon-size:22px}
+.root.info-strip .pills{margin-top:0;flex-wrap:nowrap}
+.root.info-strip .tile{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:6px;row-gap:2px;padding:6px 8px 5px}
+.root.info-strip .tile>ha-icon{--mdc-icon-size:16px}
+.root.info-strip .tile b{flex:1;min-width:0}
+.root.info-strip .tile .big{font-size:14px;line-height:15px}
+.root.info-strip .tile .lv{flex-basis:100%;height:8px}
+.root.info-strip .tile small{flex-basis:100%}
+.root.info-strip .tile>ha-icon{order:1}
+.root.info-strip .tile b{order:2}
+.root.info-strip .tile .big{order:3}
+.root.info-strip .tile .lv,.root.info-strip .tile small{order:4}
+.root.info-strip .tile .au{top:auto;bottom:5px;right:7px}
+.root.narrow .isec-security .ib{display:block}
+.root.narrow .pills{margin-top:8px;flex-wrap:wrap}
+.root.narrow .tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
 /* ---------- mini-map: a faint schematic of where the car is, behind the 3D canvas ---------- */
 .mmap{position:absolute;pointer-events:none;opacity:0;transition:opacity 1.2s var(--ease)}.mmap.on{opacity:1}
 .mosm{position:absolute;font-size:calc(9px*var(--ui,1));line-height:1;letter-spacing:.2px;color:var(--fg3);white-space:nowrap}

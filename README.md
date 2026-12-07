@@ -9,7 +9,7 @@ A fork of [Garage for Tesla](https://github.com/diogopires21-alt/garage-for-tesl
 ## What this fork adds
 
 - **`readonly: true`**: no controls menu, no shortcuts, no confirmation dialogs. The tags on the car are plain labels. The card cannot call any Home Assistant service in this mode, so it can neither send a command nor wake the car.
-- **Info panel** in read-only mode, in the same frosted glass as the menu: **Security** (one summary line, then lock, doors, windows, frunk, trunk, charge port, Sentry), **Charging**, **Climate** and **Vehicle**. Beside the car on wide cards, a strip of columns under the car on narrower ones. Values that are unknown or unavailable are left out.
+- **Info panel** in read-only mode, in the same frosted glass as the menu. At the top a big **shield** ("All closed and locked", or what is open) with pills for Sentry and cabin overheat protection; then the **climate as tiles**, as on the car's screen (cabin, seat heaters, steering wheel, defrost: grey while off, red while heating, blue while cooling); then tables for **Charging**, **Drives** (today's distance, an estimated consumption and how good it is, the last trip, what the car lost while parked) and **Vehicle**. Beside the car on wide cards, under the car on narrower ones. Values that are unknown or unavailable are left out.
 - **Tags show the state**: a closed frunk says "Closed", not "Open" (the action). Open is orange.
 - **The empty menu disappears**: with nothing to control there is no empty "Controls" panel and no menu button, and the car is centred in the whole card.
 - **Doors, frunk and tailgate really open** on the Model Y (2025+) models: an open door swings out on its hinge with its window, handle, mirror and inner panel, the hood and the tailgate lift, and the camera backs off a little so everything stays in the picture. A courtesy light comes on inside, so you look into the cabin, the cargo area and the front trunk (with its tub) instead of into a black hole. The orange pulse stays on the open part.
@@ -35,8 +35,9 @@ Without `readonly` the card behaves like the original 1.6.0, except for the tag 
 ```yaml
 type: custom:garage-for-tesla-ro-card
 readonly: true
-info: [security, charging, climate, vehicle]   # optional: which sections, in which order; false = no panel
+info: [security, climate, charging, drive, vehicle]   # optional: which sections, in which order; false = no panel
 info_position: auto                            # auto (beside the car from 1100 px card width, else below), side, bottom
+battery_kwh: 60                                # optional: usable battery for the consumption estimate (default 60 for the Model Y Standard, else 75)
 language: de                                   # optional
 ```
 
@@ -44,12 +45,15 @@ What the panel shows:
 
 | Section | Always | Only when it applies |
 |---|---|---|
-| `security` | Summary ("All closed and locked" or what is open), lock, doors, windows, frunk, trunk, charge port, Sentry | Person in car |
-| `charging` | Charge limit, charge current, cable, cable lock, scheduled charging, charged today, charged this month, consumption | While charging: where (home, Supercharger, other), power, current and voltage, charge speed, energy added, full at |
-| `climate` | Climate with target temperature, front seat heaters, steering wheel, defrost, cabin overheat protection, preconditioning, battery heater | Rear seat heaters while on |
+| `security` | The shield: "All closed and locked", or by name what is unlocked or open (doors, windows, frunk, trunk, charge port; an open port with the cable in is fine). Pills: Sentry, cabin overheat protection (on, off, fan only, cooling) | Pill "Person in car" |
+| `climate` | Tiles: climate with the inside temperature and the target, driver and passenger seat heaters (level as bars), steering wheel, defrost. "Auto" on a tile whose heater runs automatically | Rear seat heaters, preconditioning and battery heater while on |
+| `charging` | Charge limit, charge current, cable, cable lock, scheduled charging, last charge (energy and day), charged today, charged this month | While charging: where (home, Supercharger, other), power, current and voltage, charge speed, energy added, full at |
+| `drive` | Driven today, consumption (kWh/100 km, estimated) with a grade (good up to 17.5, normal up to 22, high above), last trip (distance and duration), battery lost while parked since the last trip or charge | Consumption of the last trip on a day without driving |
 | `vehicle` | Location, status (online or asleep), time of the last reading, odometer, software version | Update available; while navigating: arrival (time and minutes left), distance left, and, where the integration has them, destination, battery at arrival and traffic delay |
 
-"Charged today", "this month" and the consumption come from Home Assistant's own long-term statistics of the "energy added" sensor and the odometer. That is one read of Home Assistant's database, at most every 10 minutes. It is not a command, and it does not reach the car. The consumption is a rough figure (energy charged over distance driven in the last 30 days) and appears once at least 150 km were driven.
+"Charged today" and "this month" come from Home Assistant's own long-term statistics of the "energy added" sensor; the drives from the history of the odometer, the range, the battery level and the charging state over the last 48 hours. These are two reads of Home Assistant's database, each at most every 10 minutes (the drives also when the odometer moves). They are not commands, and they do not reach the car.
+
+The **consumption** is an estimate: the rated range the car lost while the odometer moved, turned into kWh with the size of the battery (`battery_kwh`). The car's own consumption figure is not available to Home Assistant. Short trips in winter (heating the cabin and the battery) are high; the grade says so. The **last trip** comes from the integration if it has one (trip distance and duration), otherwise from the odometer. **Lost while parked** is shown after an hour without driving or charging.
 
 The time of the last reading is the newest change among the car's sensors. A sleeping car is not asked for fresh values.
 
@@ -71,13 +75,13 @@ map_address: true            # the address in the corner of the map; false = non
 map_destination: true        # while the car is being navigated somewhere: show the destination too; false = the car only
 ```
 
-| Under the info panel (wide card) | Beside the car (narrower card, light theme) |
+| Wide card: beside the panel, under the car | Narrower card, light theme |
 |---|---|
-| ![Mini-map under the info panel](docs/map-side.png) | ![Mini-map in the light theme](docs/map-light.png) |
+| ![Mini-map beside the info panel](docs/map-side.png) | ![Mini-map in the light theme](docs/map-light.png) |
 | **On the way: car and destination** | **Model Y Standard: tail lamps, black band, wheel covers** |
 | ![Car and destination on the map](docs/map-destination.png) | ![Model Y Standard from behind](docs/standard-rear.png) |
 
-A schematic street plan without labels: streets by importance, railways, water, green areas and, in the close view, buildings; a blue dot for the car. It lies behind the car and fades out towards it. With the info panel beside the car, "bottom right" is the free corner under the panel.
+A schematic street plan without labels: streets by importance, railways, water, green areas and, in the close view, buildings; a blue dot for the car. It lies behind the car and fades out towards it. With the info panel beside the car, "bottom right" is the free corner under the panel, or, when the panel takes the whole height, the corner beside it under the car.
 
 - **Where the data comes from:** OpenStreetMap vector tiles from Home Assistant's own map tile service (`/api/map_tiles/…`, **Home Assistant 2026.11 or newer**). The card asks only your Home Assistant, with the session the dashboard already has: the few small tiles around the car (one to four while parked), and new ones only when the car has moved out of them. No map service is contacted by the card and no API key is needed. On an older Home Assistant there is simply no map.
 - **The address** ("Parkstraße 7a", while driving the street alone) is worked out from the same tiles, without a geocoding service. The tiles carry house numbers as points and street names along the streets, but not which street a number belongs to. So the card takes the house number nearest to the car (within 40 m) and the named street nearest to that house. That is a good guess, not a land register: at a corner, or with the last position from in front of an underground car park, it can be the neighbour's. If you have a sensor with the real address, give it to the card and it shows that instead: `entities: { address: sensor.my_car_address }`.
@@ -125,7 +129,7 @@ The card does not log in to Tesla. It reads the entities that your Tesla integra
 
 The card editor shows which car and which integration the card is using, under the **Car** field.
 
-After a restart of Home Assistant, Tesla Fleet has no data about a sleeping car until it wakes up, and it then reports the frunk and the trunk as open. While the car's lock has no state, the card treats an open frunk or trunk as unknown: it shows them shut in 3D and leaves them out of the list instead of warning that they are open.
+After a restart of Home Assistant, Tesla Fleet has no data about a sleeping car until it wakes up, and it then reports the frunk and the trunk as open. While the car's lock has no state, the card treats an open frunk or trunk as unknown: it shows them shut in 3D and does not name them on the shield as open.
 
 ### TeslaMate
 
@@ -192,7 +196,8 @@ height: 720px                        # optional, full height by default
 confirm: true                        # ask before unlock / frunk / trunk
 feedback: true                       # false hides "Suggest an idea" and "Report a problem" at the end of the menu
 readonly: false                      # true: display only, see "Read-only mode" above
-info: [security, charging, climate, vehicle]   # read-only: sections of the info panel; false = no panel
+info: [security, climate, charging, drive, vehicle]   # read-only: sections of the info panel; false = no panel
+battery_kwh: 60                      # read-only, optional: usable battery for the consumption estimate
 info_position: auto                  # read-only: auto, side, bottom
 release_notes: true                  # read-only: the software version links to its release notes; false = plain text
 tags: auto                           # read-only: labels on the car: auto (all; on a phone only what is open, unlocked or plugged in), always, alerts, none
@@ -238,7 +243,8 @@ The card finds these sensors by itself with Tessie, Teslemetry, Tesla Fleet and 
 | `charger_type` | `sensor` | Charger type: `Supercharger`, CCS or CHAdeMO = fast; `ACSingleWireCAN` = Wall Connector |
 | `charger_current` | `sensor` | Current through the car's own charger (A). About 0 A while charging means fast charging |
 | `wall_connector` | `sensor` | Optional: the state sensor of your Wall Connector (Tesla Wall Connector integration). An `error` state turns its light red |
-| `odometer` | `sensor` | Odometer, with its unit |
+| `odometer` | `sensor` | Odometer, with its unit. Its history gives the drives |
+| `trip_dist`, `trip_min` | `sensor` | Optional: distance and duration (minutes) of the last trip, if the integration keeps one |
 | `inside_temp`, `outside_temp` | `sensor` | Temperatures in °C or °F |
 | `tpms_fl`, `tpms_fr`, `tpms_rl`, `tpms_rr` | `sensor` | Tyre pressure (front left, front right, rear left, rear right), with its unit (bar or psi) |
 | `tpms_warn_fl`, `tpms_warn_fr`, `tpms_warn_rl`, `tpms_warn_rr` | `binary_sensor` | Low tyre pressure warning: `on` = low |

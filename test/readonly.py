@@ -5,12 +5,13 @@ Needs:  npm run build   and   python -m http.server 8765   (both in the repo roo
 
 Checks (exit code 1 if one fails):
   1. Zero service calls: every element is clicked, the keyboard is used, and the command functions are called directly.
-  2. The only WebSocket command is the statistics read (recorder/statistics_during_period), at most once.
+  2. The only WebSocket commands are two recorder reads (statistics_during_period, history_during_period), each at most once.
   3. Tags say Closed / Open / Locked / Unlocked; an open cover is orange. No menu, no menu button, no dialog.
-  4. Info panel: summary line, rows for doors/windows/charging/climate/vehicle; unknown values produce no row; no tyre block.
+  4. Info panel: a big shield with pills (sentry, overheat protection), climate tiles, tables for charging/drives/vehicle;
+     unknown values produce no row; no tyre block. Drives: today's distance, estimated consumption and its grade, last trip, loss while parked.
   5. Layout: strip under the car at 800 px, panel beside the car at 1280 px, two columns on a phone.
   6. Without readonly the card still has its menu and still sends commands; with an empty menu the panel is gone.
-  7. Source: callService exists once (in _call), callWS only in src/stats.js.
+  7. Source: callService exists once (in _call), callWS only in src/stats.js and src/trips.js.
 Screenshots of the main states are written to output_dir."""
 import sys, os, re, asyncio
 from playwright.async_api import async_playwright
@@ -20,6 +21,7 @@ DE = 'integ=fleet_de&model=modely_standard&plate=GF%20T%202026E&platec=D&lang=en
 RO = DE + '&ro=1'
 ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
 fails = []
+WS_OK = ('recorder/statistics_during_period', 'history/history_during_period')   # the only WebSocket commands the card may send: two reads of the recorder
 
 def check(name, ok, detail=''):
     print(('  ok   ' if ok else '  FAIL ') + name + (('  -> ' + str(detail)) if detail != '' and not ok else ''))
@@ -47,11 +49,14 @@ LOOK = """() => {
   const tag = i => { const t = sr.querySelectorAll('.tags .tag')[i]; return t ? { b: (t.querySelector('b') || {}).textContent || '', small: (t.querySelector('small') || {}).textContent || '', warn: t.classList.contains('warn'), pill: t.querySelector('.pill').tagName } : null; };
   const secs = {}; for (const s of sr.querySelectorAll('.info .isec')) if (!s.hidden) secs[s.className.replace(/.*isec-/, '')] = [...s.querySelectorAll('.ir')].map(x => x.querySelector('.k').textContent + '=' + x.querySelector('.v').textContent + (x.classList.contains('warn') ? '!' : ''));
   const sum = sr.querySelector('.isum');
+  const pills = [...sr.querySelectorAll('.info .pl')].map(p => p.dataset.k + '=' + p.textContent + (p.classList.contains('hl') ? '!' : ''));
+  const tiles = [...sr.querySelectorAll('.info .tile')].map(x => ({ k: x.dataset.k, b: x.querySelector('b').textContent, big: (x.querySelector('.big') || {}).textContent || '', sub: (x.querySelector('small') || {}).textContent || '',
+    tone: ['off', 'heat', 'cool', 'on'].find(t => x.classList.contains(t)) || '', auto: !!x.querySelector('.au') }));
   return { cls: r.className, menu: shown('.menu'), menubtn: shown('.menubtn'), scrim: sr.querySelector('.scrim').classList.contains('show'), info: shown('.info'), scredit: shown('.scredit'),
     credit: (sr.querySelector('.info .credit') || sr.querySelector('.scredit')).textContent,
     buttonsInTags: sr.querySelectorAll('.tags button').length, tags: [0, 1, 2, 3].map(tag), tyres: sr.querySelector('.tyres').innerHTML, odo: sr.querySelector('.odo').innerHTML,
-    sum: sum ? { text: sum.textContent, tone: sum.classList.contains('warn') ? 'warn' : 'ok' } : null, secs, text: sr.querySelector('.info').textContent,
-    cut: [...sr.querySelectorAll('.ir .k, .ir .v, .isum span')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent),
+    sum: sum ? { text: sum.textContent, tone: sum.classList.contains('warn') ? 'warn' : 'ok', hero: sum.classList.contains('hero') } : null, secs, pills, tiles, text: sr.querySelector('.info').textContent,
+    cut: [...sr.querySelectorAll('.ir .k, .ir .v, .isum span, .pl span, .tile b, .tile small, .tile .big')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent),
     pillsOut: [...sr.querySelectorAll('.tag:not(.hide) .pill')].map(e => e.getBoundingClientRect()).filter(b => b.top < 0 || b.left < 0 || b.right > r.clientWidth).length,
     camOff: (S => +S.camera.position.distanceTo(S.HOME.target.clone().addScaledVector(S.HOME.dir, S._homeDist())).toFixed(3))(c._scene),
     ui: +r.style.getPropertyValue('--ui'), tagsShown: getComputedStyle(sr.querySelector('.tags')).display === 'none' ? [] : [...sr.querySelectorAll('.tag:not(.hide) b')].map(b => b.textContent),
@@ -106,17 +111,19 @@ async def main(out):
         await pg.keyboard.press('Tab'); await pg.keyboard.press('Enter'); await pg.keyboard.press('Space')
         r = await pg.evaluate(POKE)
         check('no service call after clicking and calling everything', r['calls'] == 0, r['calls'])
-        check('only the statistics read on the WebSocket, at most once', len(r['ws']) <= 1 and all(t == 'recorder/statistics_during_period' for t in r['ws']), r['ws'])
+        check('only the two recorder reads on the WebSocket, each at most once', all(t in WS_OK for t in r['ws']) and all(r['ws'].count(t) <= 1 for t in WS_OK), r['ws'])
         check('no menu, no menu button, no dialog', not v['menu'] and not v['menubtn'] and not v['scrim'], v['cls'])
         check('tags are labels, not buttons', v['buttonsInTags'] == 0 and all(t and t['pill'] == 'DIV' for t in v['tags']), v['tags'])
         check('lock tag says "Verriegelt"', v['tags'][0]['small'] == 'Verriegelt' and not v['tags'][0]['warn'], v['tags'][0])
         check('closed frunk, trunk and charge port say "Geschlossen"', all(v['tags'][i]['small'] == 'Geschlossen' and not v['tags'][i]['warn'] for i in (1, 2, 3)), v['tags'])
-        check('summary: all closed and locked (green)', v['sum'] == {'text': 'Alles zu und verriegelt', 'tone': 'ok'}, v['sum'])
-        check('four sections', list(v['secs'].keys()) == ['security', 'charging', 'climate', 'vehicle'], list(v['secs'].keys()))
-        check('security rows', [x.split('=')[0] for x in v['secs']['security']] == ['Schloss', 'Türen', 'Fenster', 'Frunk', 'Kofferraum', 'Ladeklappe', 'Wächter'], v['secs']['security'])
-        check('charging rows (not charging)', [x.split('=')[0] for x in v['secs']['charging']] == ['Ladelimit', 'Ladestrom', 'Kabel', 'Kabelsperre', 'Geplantes Laden', 'Heute geladen', 'Diesen Monat', 'Verbrauch'], v['secs']['charging'])
-        check('target temperature from the separate sensor', 'Klima=Aus · 20,5°' in v['secs']['climate'], v['secs']['climate'])
-        check('no rear seat rows while unavailable', not any('Rücksitz' in x for x in v['secs']['climate']), v['secs']['climate'])
+        check('the shield: all closed and locked (green, big)', v['sum'] == {'text': 'Alles zu und verriegelt', 'tone': 'ok', 'hero': True}, v['sum'])
+        check('five sections; shield and tiles are not tables', list(v['secs'].keys()) == ['security', 'climate', 'charging', 'drive', 'vehicle'] and v['secs']['security'] == [] and v['secs']['climate'] == [], v['secs'])
+        check('pills: sentry off (grey), overheat protection on', v['pills'] == ['sentry=Wächter: Aus', 'cop=Hitzeschutz: An'], v['pills'])
+        check('charging rows (not charging): the last charge before the statistics', [x.split('=')[0] for x in v['secs']['charging']] == ['Ladelimit', 'Ladestrom', 'Kabel', 'Kabelsperre', 'Geplantes Laden', 'Zuletzt geladen', 'Heute geladen', 'Diesen Monat'] and 'Zuletzt geladen=34,0 kWh · heute' in v['secs']['charging'], v['secs']['charging'])
+        check('climate tiles, all off (grey): cabin with the inside temperature and the target from the separate sensor, seats, wheel, defrost', [(x['k'], x['b'], x['tone']) for x in v['tiles']] == [('climate', 'Klima', 'off'), ('seat_fl', 'Fahrer', 'off'), ('seat_fr', 'Beifahrer', 'off'), ('steering_level', 'Lenkrad', 'off'), ('defrost', 'Entfrosten', 'off')] and v['tiles'][0]['big'] == '6°' and v['tiles'][0]['sub'] == 'Aus · 20,5°', v['tiles'])
+        check('driver seat on automatic: "Auto" on its tile only', [x['auto'] for x in v['tiles']] == [False, True, False, False, False], v['tiles'])
+        check('no rear seat tiles while unavailable', not any(x['k'].startswith('seat_r') for x in v['tiles']), v['tiles'])
+        check('drives: today 51 km, 17,7 kWh/100 km (normal), last trip from the integration, 1 % lost since parking', v['secs']['drive'][:4] == ['Heute gefahren=51 km', 'Verbrauch=17,7 kWh/100 km', 'Bewertung=normal', 'Letzte Fahrt=51 km · 50 min'] and re.fullmatch(r'Standverlust=−1 % seit \d\d:\d\d', v['secs']['drive'][4] if len(v['secs']['drive']) > 4 else '') is not None, v['secs']['drive'])
         check('vehicle rows', [x.split('=')[0] for x in v['secs']['vehicle']] == ['Standort', 'Status', 'Stand', 'Kilometer', 'Software'], v['secs']['vehicle'])
         check('nothing cut off in the panel', not v['cut'], v['cut'])
         check('every tag inside the card', v['pillsOut'] == 0, v['pillsOut'])
@@ -125,8 +132,8 @@ async def main(out):
         check('no tyre block without tyre values', v['tyres'] == '' and 'Reifen' not in v['text'])
         check('odometer only in the panel', v['odo'] == '')
         check('3D model credit still visible', 'BloxBloger' in v['credit'] and 'CC BY-NC' in v['credit'], v['credit'])
-        check('strip under the car, four columns', 'info-strip' in v['cls'] and 'narrow' not in v['cls'] and v['cols'] == '4', (v['cls'], v['cols']))
-        check('strip takes at most 40 % of the card', v['infoBox']['h'] <= .4 * v['rootH'], v['infoBox'])
+        check('strip under the car: shield and tiles over the width, three tables', 'info-strip' in v['cls'] and 'narrow' not in v['cls'] and v['cols'] == '3', (v['cls'], v['cols']))
+        check('strip takes at most 56 % of the card, the car keeps the rest', v['infoBox']['h'] <= .56 * v['rootH'] and v['bottom'] >= v['infoBox']['h'], (v['infoBox'], v['bottom']))
         check('the fly-in ended at the home view', v['camOff'] < .02, v['camOff'])
         await shot(pg, 'ro_800x640_parked'); await pg.close()
 
@@ -134,8 +141,7 @@ async def main(out):
         pg = await page(RO + '&door=1&frunk=1&lock=unlocked&win=1')
         v = await pg.evaluate(LOOK); r = await pg.evaluate(POKE)
         check('still no service call', r['calls'] == 0, r['calls'])
-        check('summary warns: unlocked and 3 open', v['sum'] and v['sum']['tone'] == 'warn' and 'Entriegelt' in v['sum']['text'] and '3 offen' in v['sum']['text'], v['sum'])
-        check('rows name what is open, in orange', 'Schloss=Entriegelt!' in v['secs']['security'] and 'Türen=Fahrer offen!' in v['secs']['security'] and 'Fenster=Beif. hinten offen!' in v['secs']['security'] and 'Frunk=Offen!' in v['secs']['security'], v['secs']['security'])
+        check('the shield warns and names what is open', v['sum'] and v['sum']['tone'] == 'warn' and v['sum']['text'] == 'Entriegelt · Türen offen · Fenster offen · Frunk offen', v['sum'])
         check('nothing cut off in the panel', not v['cut'], v['cut'])
         check('frunk tag says "Offen" and is orange', v['tags'][1]['small'] == 'Offen' and v['tags'][1]['warn'], v['tags'][1])
         check('lock tag says "Entriegelt" and is orange', v['tags'][0]['small'] == 'Entriegelt' and v['tags'][0]['warn'], v['tags'][0])
@@ -147,8 +153,9 @@ async def main(out):
         keys = [x.split('=')[0] for x in v['secs']['charging']]
         check('still no service call', r['calls'] == 0, r['calls'])
         check('live charging rows', keys[:6] == ['Ladeort', 'Leistung', 'Strom', 'Ladetempo', 'Geladen', 'Voll um'] and 'Ladeort=Zuhause' in v['secs']['charging'] and 'Strom=16 A · 229 V' in v['secs']['charging'], v['secs']['charging'])
-        check('open charge port with the cable in is not a warning', v['sum']['tone'] == 'ok' and 'Ladeklappe=Offen' in v['secs']['security'], (v['sum'], v['secs']['security']))
-        check('strip still at most 45 % of the card', v['infoBox']['h'] <= .45 * v['rootH'], v['infoBox'])
+        check('open charge port with the cable in is not a warning', v['sum']['tone'] == 'ok' and 'Ladeklappe' not in v['sum']['text'], v['sum'])
+        check('while charging no "last charge" row', not any(x.startswith('Zuletzt geladen') for x in v['secs']['charging']), v['secs']['charging'])
+        check('strip still at most 60 % of the card', v['infoBox']['h'] <= .6 * v['rootH'], v['infoBox'])
         check('nothing cut off in the panel', not v['cut'], v['cut'])
         check('every tag inside the card', v['pillsOut'] == 0, v['pillsOut'])
         await shot(pg, 'ro_800x640_charging'); await pg.close()
@@ -167,15 +174,28 @@ async def main(out):
         check('update row and installed version', 'Update=2026.44.1' in v['secs']['vehicle'] and 'Software=2026.38.200' in v['secs']['vehicle'], v['secs']['vehicle'])
         links = await pg.evaluate(LINKS)
         check('each of the two versions links to its own release notes', [l[:2] for l in links] == [['Software', NOTES % '2026.38.200'], ['Update', NOTES % '2026.44.1']], links)
-        check('person in car and sentry on', 'Person im Auto=Ja' in v['secs']['security'] and 'Wächter=An' in v['secs']['security'], v['secs']['security'])
+        check('person in car and sentry on: pills, highlighted', v['pills'] == ['sentry=Wächter: An!', 'cop=Hitzeschutz: An', 'person=Person im Auto!'], v['pills'])
         await shot(pg, 'ro_800x640_asleep'); await pg.close()
 
         print('5. No statistics / recorder refuses')
         for qs in ('&stats=0', '&statsfail=1'):
             pg = await page(RO + qs, wait=3000)
             v = await pg.evaluate(LOOK)
-            check('no statistics rows with ' + qs, not any(x.startswith(('Heute', 'Diesen', 'Verbrauch')) for x in v['secs']['charging']), v['secs']['charging'])
+            check('no statistics rows with ' + qs, not any(x.startswith(('Heute', 'Diesen')) for x in v['secs']['charging']), v['secs']['charging'])
+            check('the last charge is still there with ' + qs + ' (from the sensor)', any(x.startswith('Zuletzt geladen=34,0 kWh') for x in v['secs']['charging']), v['secs']['charging'])
             await pg.close()
+        pg = await page(RO + '&hist=0', wait=3000)
+        v = await pg.evaluate(LOOK)
+        check('no history: drives show the last trip from the integration only', v['secs'].get('drive') == ['Letzte Fahrt=51 km · 50 min'], v['secs'].get('drive'))
+        await pg.close()
+        pg = await page(RO + '&hist=0&notrip=1', wait=3000)
+        v = await pg.evaluate(LOOK)
+        check('no history and no trip sensors: no drives section, two tables', 'drive' not in v['secs'] and v['cols'] == '2', (list(v['secs'].keys()), v['cols']))
+        await pg.close()
+        pg = await page(RO + '&notrip=1', wait=3000)
+        v = await pg.evaluate(LOOK)
+        check('no trip sensors: the last trip from the odometer history', 'Letzte Fahrt=51 km · 50 min' in v['secs']['drive'] or any(re.fullmatch(r'Letzte Fahrt=51 km · \d+ min', x) for x in v['secs']['drive']), v['secs']['drive'])
+        await pg.close()
 
         print('6. Layouts')
         pg = await page(RO, 1280, 800)
@@ -186,13 +206,14 @@ async def main(out):
         pg = await page(RO + '&chg=charging', 1280, 800); await shot(pg, 'ro_1280x800_charging'); await pg.close()
         pg = await page(RO, 800, 1280)
         v = await pg.evaluate(LOOK)
-        check('portrait tablet: strip, four columns', 'info-strip' in v['cls'] and v['cols'] == '4', (v['cls'], v['cols']))
+        check('portrait tablet: strip, three tables', 'info-strip' in v['cls'] and v['cols'] == '3', (v['cls'], v['cols']))
         await shot(pg, 'ro_800x1280_portrait'); await pg.close()
         pg = await page(RO.replace('&h=640px', ''), 400, 800)
         v = await pg.evaluate(LOOK)
         check('phone: two columns below the stage', 'narrow' in v['cls'] and 'info-strip' in v['cls'] and v['cols'] == '2', (v['cls'], v['cols']))
         check('phone, all shut: no labels on the car (the panel has it all), nothing cut off', v['tagsShown'] == [] and not v['cut'], (v['tagsShown'], v['cut']))
-        check('phone: the consumption row is worded to fit', any(x.startswith('Je 100 km=≈ ') for x in v['secs']['charging']), v['secs']['charging'])
+        check('phone: shorter values (no day, no time, kWh without /100 km)', 'Verbrauch=17,7 kWh' in v['secs']['drive'] and 'Standverlust=−1 %' in v['secs']['drive'] and 'Zuletzt geladen=34,0 kWh' in v['secs']['charging'], (v['secs']['drive'], v['secs']['charging']))
+        check('phone: five tiles and the shield, nothing cut off', len(v['tiles']) == 5 and v['sum']['hero'] and not v['cut'], (v['tiles'], v['cut']))
         # in Home Assistant the card grows with the strip; the test page has a fixed height, so let it grow here too
         await pg.evaluate("() => { for (const e of [document.documentElement, document.body, document.getElementById('app')]) e.style.height = 'auto'; }")
         await pg.wait_for_timeout(600)
@@ -223,7 +244,7 @@ async def main(out):
         await pg.close()
         pg = await page(RO.replace('&h=640px', '') + '&scale=1.3', 1280, 744, wait=3500)
         v = await pg.evaluate(LOOK)
-        check('scale: 1.3 sets the factor by hand', v['ui'] == 1.3 and 560 < v['infoBox']['w'] < 600, (v['ui'], v['infoBox']))
+        check('scale: 1.3 sets the factor by hand (panel 488 px wide for the five tiles, times 1.3)', v['ui'] == 1.3 and 620 < v['infoBox']['w'] < 650, (v['ui'], v['infoBox']))
         await pg.close()
         pg = await page(DE.replace('&h=640px', ''), 1920, 1024, wait=3500)
         check('no scaling outside read-only mode', (await pg.evaluate(LOOK))['ui'] == 1)
@@ -231,7 +252,7 @@ async def main(out):
         pg = await page(RO.replace('theme=dark', 'theme=light') + '&door=1', 800, 640); await shot(pg, 'ro_800x640_light_open'); await pg.close()
         pg = await page(RO + '&info=security,charging', 800, 640)
         v = await pg.evaluate(LOOK)
-        check('info: [security, charging] shows two columns', list(v['secs'].keys()) == ['security', 'charging'] and v['cols'] == '2', (list(v['secs'].keys()), v['cols']))
+        check('info: [security, charging] shows the shield and one table, and reads no history', list(v['secs'].keys()) == ['security', 'charging'] and v['cols'] == '1' and v['tiles'] == [] and 'history/history_during_period' not in await pg.evaluate('() => window.__ws.map(m => m.type)'), (list(v['secs'].keys()), v['cols']))
         await pg.close()
         pg = await page(RO + '&info=none', 800, 640)
         v = await pg.evaluate(LOOK)
@@ -288,8 +309,8 @@ async def main(out):
         pg = await page(RO + '&lock=unknown&frunk=1&trunk=1', wait=4000)
         v = await pg.evaluate(PARTS); w = await pg.evaluate(LOOK)
         check('without data the hood and the tailgate stay shut', v['parts']['frunk'] == 0 and v['parts']['trunk'] == 0, v['parts'])
-        check('no "open" for frunk or trunk, no warning', not any('Frunk=' in x or 'Kofferraum=' in x for x in w['secs']['security']) and not w['tags'][1]['warn'] and not w['tags'][2]['warn'] and w['tags'][1]['small'] == '' and w['tags'][2]['small'] == '', (w['secs']['security'], w['tags'][1:3]))
-        check('the summary does not count them as open', 'offen' not in (w['sum'] or {}).get('text', ''), w['sum'])
+        check('no "open" for frunk or trunk, no warning', not w['tags'][1]['warn'] and not w['tags'][2]['warn'] and w['tags'][1]['small'] == '' and w['tags'][2]['small'] == '', w['tags'][1:3])
+        check('the shield does not name them as open', not any(x in (w['sum'] or {}).get('text', '') for x in ('Frunk', 'Kofferraum', 'offen')), w['sum'])
         await pg.close()
         pg = await page(RO + '&lock=locked&frunk=1', wait=4000)
         v = await pg.evaluate(PARTS)
@@ -352,7 +373,7 @@ async def main(out):
         check('address in the corner of the map: street and house number', m['addr'] == m['want']['parked'] and m['addr'].endswith(' 7a') and 'Trampelpfad' not in m['addr'], (m['addr'], m['want']))
         check('the address is inside the stage, above the strip, clear of the marker, with "© OpenStreetMap" under it', inside(m['addrBox'][:2], m['stage']) and m['addrBox'][3] <= m['info'][1] and not inside(m['dot'], m['addrBox']) and m['osmBox'][1] >= m['addrBox'][3] - 2 and m['osmBox'][3] <= m['info'][1], (m['addrBox'], m['osmBox'], m['info'], m['dot']))
         r = await pg.evaluate(POKE)
-        check('with the map: still no service call, and only the statistics read on the WebSocket', r['calls'] == 0 and all(t == 'recorder/statistics_during_period' for t in r['ws']) and len(r['ws']) <= 1, r)
+        check('with the map: still no service call, and only the two recorder reads on the WebSocket', r['calls'] == 0 and all(t in WS_OK for t in r['ws']) and all(r['ws'].count(t) <= 1 for t in WS_OK), r)
         await shot(pg, 'ro_800x640_map')
         # what makes a new picture, and what does not
         n = await pg.evaluate("""async () => { const c = window.__card, loc = c._ent('location'), lat = c._st('location').attributes.latitude, out = [], nap = () => new Promise(r => setTimeout(r, 400));
@@ -378,12 +399,12 @@ async def main(out):
         await shot(pg, 'ro_800x640_map_charging'); await pg.close()
         pg = await page(RO.replace('&h=640px', '&h=640px') + '&map=1', 1280, 640)
         m = await pg.evaluate(MAP); v = await pg.evaluate(LOOK)
-        check('1280 px: the map is in the corner under the panel, the marker in the free part below it', 'info-side' in v['cls'] and m['on'] and m['dot'][1] > m['info'][3] and m['dot'][0] > m['info'][0] and m['rect'][2] <= m['stage'][2] and m['rect'][3] <= m['stage'][3], (m['dot'], m['info'], m['rect']))
+        check('1280 px: the panel takes the whole height, so the map is at the bottom beside it, the marker on free ground', 'info-side' in v['cls'] and m['on'] and m['rect'][2] <= m['info'][0] + 1 and m['rect'][3] <= m['stage'][3] and inside(m['dot'], m['stage']) and not inside(m['dot'], m['info']) and not inside(m['dot'], m['hdr']), (m['dot'], m['info'], m['rect']))
         check('1280 px: the picture ends before the car (transparent at its left border)', m['corners'][0] < 8 and m['corners'][2] < 8, m['corners'])
         await shot(pg, 'ro_1280x640_map'); await pg.close()
         pg = await page(RO + '&map=1', 1280, 800)
         m = await pg.evaluate(MAP)
-        check('1280 x 800: map under the panel', m['on'] and m['dot'][1] > m['info'][3], (m['dot'], m['info']))
+        check('1280 x 800: map at the bottom beside the panel', m['on'] and m['rect'][2] <= m['info'][0] + 1 and not inside(m['dot'], m['info']), (m['dot'], m['info'], m['rect']))
         await shot(pg, 'ro_1280x800_map'); await pg.close()
         for pos, want in (('bottom-left', lambda m: m['rect'][0] == m['stage'][0] and m['dot'][0] < m['stage'][2] / 3 and m['dot'][1] < m['info'][1] - 30),('top-right', lambda m: m['rect'][2] == m['stage'][2] and m['rect'][1] == m['stage'][1])):
             pg = await page(RO + '&map=1&mappos=' + pos, wait=3000)
@@ -427,9 +448,11 @@ async def main(out):
         m = await pg.evaluate(MAP); v = await pg.evaluate(LOOK)
         far = ((m['dot'][0] - m['destAt'][0]) ** 2 + (m['dot'][1] - m['destAt'][1]) ** 2) ** .5
         check('destination nearby: both markers on the map, apart, inside the picture, above the strip', m['on'] and m['dotOn'] and m['destOn'] and far > 60 and all(inside(p, m['rect']) and p[1] < m['info'][1] for p in (m['dot'], m['destAt'])), (m['dot'], m['destAt'], m['rect'], m['info']))
-        check('the map is zoomed out just enough for the two (still the finest tiles, at most nine)', m['zoom'] == 14 and all(TILE.match(u) for u in m['fetch']) and len(m['fetch']) <= 9, (m['zoom'], m['fetch']))
+        # with the shield and the tiles the strip is taller (half the card at 800 x 640): the free corner is smaller, one zoom level out is fine
+        ZN = re.compile(r'^/api/map_tiles/vector/1[34]/\d+/\d+\.mvt$')
+        check('the map is zoomed out just enough for the two (13 or 14, one level, at most nine tiles)', m['zoom'] in (13, 14) and all(ZN.match(u) and ('/%d/' % m['zoom']) in u for u in m['fetch']) and len(m['fetch']) <= 9, (m['zoom'], m['fetch']))
         check('both markers are clear of the 3D car (in the outer part of the picture)', min(m['dot'][0], m['destAt'][0]) > m['rect'][0] + .3 * (m['rect'][2] - m['rect'][0]), (m['dot'], m['destAt'], m['rect']))
-        check('the line at the map names the destination, the time of arrival and the distance; the address stays', re.fullmatch(r'➜ Ziel · \d\d:\d\d · 1,1 km', m['nav']) is not None and m['addr'] == m['want']['parked'], (m['nav'], m['addr']))
+        check('the line at the map names the destination, the time of arrival and the distance; the address stays at the finest zoom', re.fullmatch(r'➜ Ziel · \d\d:\d\d · 1,1 km', m['nav']) is not None and m['addr'] == (m['want']['parked'] if m['zoom'] == 14 else ''), (m['nav'], m['addr'], m['zoom']))
         check('the panel says when the car arrives and how far it still is', any(re.fullmatch(r'Ankunft=\d\d:\d\d · 1[78] min', x) for x in v['secs']['vehicle']) and 'Noch=1,1 km' in v['secs']['vehicle'] and not v['cut'], (v['secs']['vehicle'], v['cut']))
         check('all of it without a service call', await pg.evaluate('() => window.__calls.length') == 0)
         await shot(pg, 'ro_800x640_map_dest'); await pg.close()
@@ -477,7 +500,29 @@ async def main(out):
     src = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src')
     text = {f: open(os.path.join(src, f), encoding='utf-8').read() for f in os.listdir(src) if f.endswith('.js')}
     check('callService exists once, in _call', sum(len(re.findall(r'callService', t)) for t in text.values()) == 1 and 'async _call(' in text['card.js'].split('callService')[0][-400:])
-    check('callWS only in stats.js', [f for f, t in text.items() if 'callWS' in t] == ['stats.js'], [f for f, t in text.items() if 'callWS' in t])
+    check('callWS only in stats.js and trips.js', sorted(f for f, t in text.items() if 'callWS' in t) == ['stats.js', 'trips.js'], [f for f, t in text.items() if 'callWS' in t])
+    ws = sorted(set(re.findall(r"type: '([a-z_/]+)'", text['stats.js'] + text['trips.js'])))
+    check('and they send nothing but the two recorder reads', ws == sorted(WS_OK), ws)
+    # the drive figures with a night in between: the odometer is recorded only when it changes, so its last record before
+    # the morning drive is from the evening before; the night's standby loss must not count as driving
+    JS = r"""
+      const { computeTrips } = await import(process.argv[1]);
+      // polls every 10 minutes (k = how many polls before now, 10:00); the odometer is recorded only when it changes
+      const P = 600e3, d = new Date(); d.setHours(10, 0, 0, 0); const now = +d, at = k => now - k * P, s = (t, v) => ({ s: String(v), lu: t / 1000 });
+      // evening drive (k 96 → 94, 6 km), asleep over night, morning drive (k 13 → 9, 34 km in 40 minutes)
+      const odo = [[96, 100], [95, 103], [94, 106], [12, 112], [11, 120], [10, 134], [9, 140]].map(([k, v]) => s(at(k), v));
+      // rated range: evening 300 → 290, the night 290 → 270 (standby), the morning 270 → 230; 100 % = 450 km
+      const r = k => k >= 94 ? 300 - (96 - k) * 5 : k >= 13 ? 290 - (94 - k) / 81 * 20 : k >= 9 ? 270 - (13 - k) * 10 : 230;
+      const range = [], batt = [];
+      for (let k = 96; k >= 0; k--) { range.push(s(at(k), r(k).toFixed(2))); batt.push(s(at(k), (r(k) / 4.5).toFixed(2))); }
+      const o = computeTrips({ odo, range, battery: batt, charging: [s(at(120), 'disconnected')] }, now, 60);
+      console.log(JSON.stringify({ km: +o.todayKm.toFixed(1), per100: +(o.todayKwh / o.todayKm * 100).toFixed(1), trip: o.trip.km, min: o.trip.min }));
+    """
+    import subprocess, json, pathlib
+    r = subprocess.run(['node', '--input-type=module', '-e', JS, pathlib.Path(src, 'trips.js').resolve().as_uri()], capture_output=True, text=True)
+    got = json.loads(r.stdout or 'null') if r.returncode == 0 else r.stderr[-300:]
+    # morning: 34 km on 40 km of rated range (450 km = 60 kWh) = 5.33 kWh = 15.7 kWh/100 km; with the night it was 23.5
+    check('consumption: a night of sleep between two odometer records is not counted as driving', isinstance(got, dict) and got['km'] == 34 and 15 <= got['per100'] <= 16.5 and got['trip'] == 34 and got['min'] == 40, got)
     check('nothing asks Home Assistant to refresh the car (update_entity)', not any('update_entity' in t for t in text.values()))
     check('the only HTTP request is for map tiles (fetchWithAuth only in minimap.js, no fetch or XMLHttpRequest elsewhere)', [f for f, t in text.items() if 'fetchWithAuth' in t] == ['minimap.js'] and not any(re.search(r'\bfetch\(|XMLHttpRequest|sendBeacon|new WebSocket', t) for t in text.values()), [f for f, t in text.items() if re.search(r'fetchWithAuth|\bfetch\(|XMLHttpRequest', t)])
 

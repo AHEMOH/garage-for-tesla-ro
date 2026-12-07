@@ -2,8 +2,10 @@
 // It reads the car through the card's own helpers (_ok, _num, _fmt …) and never talks to Home Assistant itself.
 // A row whose value is unknown or unavailable is simply not shown (no "—").
 
-export const INFO_SECTIONS = ['security', 'charging', 'climate', 'vehicle'];
-export const INFO_TITLES = { security: 'sec_security', charging: 'sec_charging', climate: 'sec_climate', vehicle: 'sec_vehicle' };
+// security and climate are not tables: a big shield with the sentry / overheat protection pills, and tiles as in the car
+export const INFO_SECTIONS = ['security', 'climate', 'charging', 'drive', 'vehicle'];
+export const INFO_TITLES = { security: 'sec_security', charging: 'sec_charging', climate: 'sec_climate', drive: 'sec_drive', vehicle: 'sec_vehicle' };
+export const INFO_WIDE = ['security', 'climate'];   // over the whole width of the panel
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LEVEL = { off: 'off', low: 's_low', medium: 's_med', med: 's_med', high: 's_high', '0': 'off', '1': 's_low', '2': 's_med', '3': 's_high' };
@@ -20,38 +22,36 @@ function rowsFor(c, sec) {
   const lower = s => String(s).toLowerCase();
 
   if (sec === 'security') {
-    let open = 0, unlocked = false, lockKnown = false;
+    // what is open or unlocked, by name ("Entriegelt · Kofferraum offen"); the labels on the car say which door it is
+    const bad = [], known = [];
     const lk = c._ent('lock') ? c._ok('lock') : null, rl = !c._ent('lock') && c._ok('ro_locked');   // TeslaMate: on = unlocked
-    if (lk || rl) { lockKnown = true; unlocked = lk ? lk.state !== 'locked' : rl.state === 'on'; add(t('i_lock'), t(unlocked ? 'unlocked' : 'locked'), unlocked ? 'warn' : ''); }
-    // doors / windows: one row for the four of them; says which one is open
+    if (lk || rl) { known.push('lock'); if (lk ? lk.state !== 'locked' : rl.state === 'on') bad.push(t('unlocked')); }
     const group = (label, items, fallback) => {
-      const known = items.filter(([k]) => c._ok(k));
-      if (known.length) {
-        const op = known.filter(([k]) => c._ok(k).state === 'on'); open += op.length;
-        add(label, !op.length ? t('closed') : op.length === 1 ? t(op[0][1]) + ' ' + lower(t('open')) : op.length + ' ' + lower(t('open')), op.length ? 'warn' : '');
-      } else if (fallback) {
-        const s = c._ok(fallback); if (!s) return;
-        const o = s.state === 'open'; if (o) open++;
-        add(label, t(o ? 'open' : 'closed'), o ? 'warn' : '');
-      }
+      const ks = items.filter(([k]) => c._ok(k));
+      if (ks.length) { known.push(label); if (ks.some(([k]) => c._ok(k).state === 'on')) bad.push(label + ' ' + lower(t('open'))); return; }
+      const f = fallback && c._ok(fallback); if (f) { known.push(label); if (f.state === 'open') bad.push(label + ' ' + lower(t('open'))); }
     };
     group(t('i_doors'), DOORS);
     group(t('i_windows'), WINDOWS, 'windows');
     const cover = (label, k, rok, expected) => {
-      const s = c._ent(k) ? c._ok(k) : c._ok(rok); if (!s) return;
-      const o = s.state === 'open' || s.state === 'on'; if (o && !expected) open++;
-      add(label, t(o ? 'open' : 'closed'), o ? (expected ? 'hl' : 'warn') : '');
+      const x = c._ent(k) ? c._ok(k) : c._ok(rok); if (!x) return;
+      known.push(label); if ((x.state === 'open' || x.state === 'on') && !expected) bad.push(label + ' ' + lower(t('open')));
     };
     cover(t('frunk'), 'frunk', 'ro_frunk');
     cover(t('trunk'), 'trunk', 'ro_trunk');
     cover(t('i_port'), 'charge_port', 'ro_port', c._chargeInfo().plugged);   // an open charge port with the cable in is normal
+    if (known.length) sum = bad.length ? { tone: 'warn', icon: 'mdi:shield-alert', text: bad.join(' · ') } : { tone: 'ok', icon: 'mdi:shield-check', text: t(known.includes('lock') ? 'i_all_ok' : 'i_all_closed') };
+    // pills: sentry mode, cabin overheat protection, somebody in the car
+    const pills = [];
     const se = c._ent('sentry') ? c._ok('sentry') : c._ok('ro_sentry');
-    if (se) add(t('i_sentry'), t(se.state === 'on' ? 'on' : 'off'), se.state === 'on' ? 'hl' : 'dim');
-    const up = c._ok('user_present'); if (up && up.state === 'on') add(t('i_person'), t('i_yes'), 'hl');
-    if (rows.length) {
-      const bits = []; if (unlocked) bits.push(t('unlocked')); if (open) bits.push(open + ' ' + lower(t('open')));
-      sum = bits.length ? { tone: 'warn', icon: 'mdi:shield-alert', text: bits.join(' · ') } : { tone: 'ok', icon: 'mdi:shield-check', text: t(lockKnown ? 'i_all_ok' : 'i_all_closed') };
+    if (se) pills.push({ k: 'sentry', icon: 'mdi:cctv', text: t('i_sentry') + ': ' + t(se.state === 'on' ? 'on' : 'off'), tone: se.state === 'on' ? 'hl' : 'dim' });
+    const cop = c._ok('cop'), act = c._ok('cop_active');
+    if (cop) {
+      const cooling = act && act.state === 'on', off = cop.state === 'off';
+      pills.push({ k: 'cop', icon: 'mdi:sun-thermometer', text: t('i_cop') + ': ' + (cooling ? t('i_cop_cooling') : off ? t('off') : cop.state === 'fan_only' ? t('i_cop_fan') : t('on')), tone: cooling ? 'hl' : off ? 'dim' : '' });
     }
+    const up = c._ok('user_present'); if (up && up.state === 'on') pills.push({ k: 'person', icon: 'mdi:account', text: t('i_person'), tone: 'hl' });
+    return { sum, rows, pills };
   }
 
   if (sec === 'charging') {
@@ -73,39 +73,64 @@ function rowsFor(c, sec) {
       const sc = c._ok('sched_charge'); if (sc) add(t('i_sched'), t(sc.state === 'on' ? 'i_yes' : 'i_no'), sc.state === 'on' ? 'hl' : 'dim');
     }
     const st = c._chargeStats();
+    // the last session: Tesla keeps its energy until the next charge starts; the day comes from the statistics
+    const last = !ci.charging ? c._num('energy_added') : null;
+    if (last != null && last > 0) add(t('i_last_charge'), c._fmt(last, last < 100 ? 1 : 0) + ' kWh' + (st && st.lastDay != null && !c._narrow ? ' · ' + day(c, st.lastDay) : ''));
     if (st) {
       const kwh = n => c._fmt(n, n > 0 && n < 100 ? 1 : 0) + ' kWh';
       add(t('i_today'), kwh(st.today), st.today > 0 ? '' : 'dim');
       add(t('i_month'), kwh(st.month), st.month > 0 ? '' : 'dim');
-      // rough figure: energy charged over distance driven, last 30 days; only once there is enough distance to mean something
-      // (on a phone the two columns are narrow: "Per 100 km  ≈ 34.9 kWh" instead of "Consumption  ≈ 34.9 kWh/100 km")
-      if (st.dist30 >= 150 && st.kwh30 > 0) { const v = '≈ ' + c._fmt(st.kwh30 / st.dist30 * 100, 1) + ' kWh'; if (c._narrow) add(t('i_per') + ' 100 ' + st.distUnit, v); else add(t('i_cons'), v + '/100 ' + st.distUnit); }
     }
   }
 
   if (sec === 'climate') {
+    // tiles as on the car's screen: always there, grey while off, red while heating, blue while cooling
+    const tiles = [];
     const cl = c._ent('climate') ? c._ok('climate') : null, rc = !c._ent('climate') && c._ok('ro_climate');
-    if (cl || rc) {
-      const on = cl ? cl.state !== 'off' : rc.state === 'on', tt = c._targetTemp();
-      add(t('i_climate'), t(on ? 'on' : 'off') + (tt != null ? ' · ' + c._fmt(tt, 1) + '°' : ''), on ? 'hl' : 'dim');
+    const ti = c._num('inside_temp'), tt = c._targetTemp();
+    if (cl || rc || ti != null) {
+      const on = cl ? cl.state !== 'off' : rc ? rc.state === 'on' : false;
+      const mode = cl ? String(cl.state) : '', tone = !on ? 'off' : /cool/.test(mode) ? 'cool' : /heat/.test(mode) ? 'heat' : 'on';
+      tiles.push({ k: 'climate', icon: on ? 'mdi:fan' : 'mdi:fan-off', label: t('i_climate'), big: ti != null ? c._fmt(ti, 0) + '°' : '',
+        sub: t(on ? 'on' : 'off') + (tt != null ? ' · ' + c._fmt(tt, 1) + '°' : ''), tone });
     }
-    const level = (label, k, onlyOn) => {
-      const s = c._ok(k); if (!s) return;
-      const raw = lower(s.state).replace(/^(heat|cool) /, ''), key = LEVEL[raw], off = key === 'off';
-      if (off && onlyOn) return;
-      add(label, key ? t(key) : s.state, off ? 'dim' : 'hl');
+    const AUTO = { seat_fl: 'auto_seat_l', seat_fr: 'auto_seat_r', steering_level: 'auto_wheel', steering_heat: 'auto_wheel' };
+    const seat = (k, label, icon, onlyOn) => {
+      const x = c._ok(k); if (!x) return;
+      const raw = lower(x.state), cool = /^cool/.test(raw), lv = raw.replace(/^(heat|cool) /, '');
+      const opts = ((x.attributes || {}).options || []).map(o => lower(o).replace(/^(heat|cool) /, '')).filter((o, i, a) => a.indexOf(o) === i);
+      const steps = opts.length > 1 ? opts.length - 1 : 3, lvl = opts.length > 1 ? Math.max(0, opts.indexOf(lv)) : ({ off: 0, low: 1, medium: 2, med: 2, high: 3 }[lv] || 0);
+      if (onlyOn && !lvl) return;
+      const au = AUTO[k] && c._ok(AUTO[k]), auto = !!au && au.state === 'on';
+      tiles.push({ k, icon, label, bars: [steps, lvl], sub: lvl ? t(LEVEL[lv] || 'on') : t('off'), auto, tone: !lvl ? 'off' : cool ? 'cool' : 'heat' });
     };
-    level(t('i_seat_fl'), 'seat_fl'); level(t('i_seat_fr'), 'seat_fr');
-    level(t('seat_rl'), 'seat_rl', true); level(t('seat_rr'), 'seat_rr', true);   // rear seats only while they are on
-    if (c._ok('steering_level')) level(t('i_wheel'), 'steering_level'); else bin(t('i_wheel'), 'steering_heat');
-    bin(t('i_defrost'), 'defrost');
-    const cop = c._ok('cop'), act = c._ok('cop_active');
-    if (cop) {
-      const cooling = act && act.state === 'on', off = cop.state === 'off';
-      add(t('i_cop'), cooling ? t('i_cop_cooling') : off ? t('off') : cop.state === 'fan_only' ? t('i_cop_fan') : t('on'), cooling ? 'hl' : off ? 'dim' : '');
+    seat('seat_fl', t('i_pos_df'), 'mdi:car-seat-heater'); seat('seat_fr', t('i_pos_pf'), 'mdi:car-seat-heater');
+    seat('seat_rl', t('i_pos_dr'), 'mdi:car-seat-heater', true); seat('seat_rr', t('i_pos_pr'), 'mdi:car-seat-heater', true);   // rear seats only while they are on
+    if (c._ok('steering_level')) seat('steering_level', t('i_wheel'), 'mdi:steering');
+    else { const w = c._ok('steering_heat'); if (w) { const au = c._ok('auto_wheel'), on = w.state === 'on'; tiles.push({ k: 'steering_heat', icon: 'mdi:steering', label: t('i_wheel'), sub: t(on ? 'on' : 'off'), auto: !!au && au.state === 'on', tone: on ? 'heat' : 'off' }); } }
+    const flag = (k, label, icon, tone, onlyOn) => { const x = c._ok(k); if (!x) return; const on = x.state === 'on'; if (onlyOn && !on) return; tiles.push({ k, icon, label, sub: t(on ? 'on' : 'off'), tone: on ? tone : 'off' }); };
+    flag('defrost', t('i_defrost'), 'mdi:car-defrost-front', 'heat');
+    flag('precond', t('i_precond'), 'mdi:thermometer-auto', 'on', true);
+    flag('batt_heater', t('i_batt_heater'), 'mdi:battery-heart-variant', 'heat', true);
+    return { sum, rows, tiles };
+  }
+
+  if (sec === 'drive') {
+    // driving today, its consumption and how good it is, the last trip, and what the car lost while parked
+    const tr = c._tripData(), du = c._unit('odometer') || 'km', km = n => c._fmt(n, n < 10 ? 1 : 0) + ' ' + du;
+    if (tr) {
+      add(t('i_drove_today'), km(tr.todayKm), tr.todayKm > 0 ? '' : 'dim');
+      const per = (kwh, d) => (kwh != null && d >= 3 ? kwh / d * 100 : null);
+      let v = per(tr.todayKwh, tr.todayKm), label = t('i_cons');
+      if (v == null && tr.trip) { v = per(tr.trip.kwh, tr.trip.km); label = t('i_cons_trip'); }
+      // how good: up to 17.5 kWh/100 km good (Model Y Standard: 13.1 by the norm, 14 to 18 on the road), up to 22 normal (winter), above high
+      if (v != null) { const g = v <= 17.5 ? ['ok', 'c_good'] : v <= 22 ? ['', 'c_normal'] : ['warn', 'c_high']; add(label, c._fmt(v, 1) + (c._narrow ? ' kWh' : ' kWh/100 ' + du), g[0]); add(t('i_grade'), t(g[1]), g[0]); }
     }
-    bin(t('i_precond'), 'precond');
-    bin(t('i_batt_heater'), 'batt_heater');
+    // the last trip: from an integration that keeps one (distance and duration), else from the odometer
+    const td = c._num('trip_dist'), tm = c._num('trip_min');
+    if (td != null && td > 0) add(t('i_last_trip'), km(td) + (tm != null && tm > 0 ? ' · ' + c._dur(tm) : ''));
+    else if (tr && tr.trip) add(t('i_last_trip'), km(tr.trip.km) + (tr.trip.min > 0 ? ' · ' + c._dur(tr.trip.min) : ''));
+    if (tr && tr.idle) { const p = tr.idle.pct; add(t('i_idle'), (p > 0 ? '−' : '') + c._fmt(p, 0) + ' %' + (c._narrow ? '' : ' ' + t('i_since') + ' ' + when(c, tr.idle.since)), p >= 3 ? 'warn' : p > 0 ? '' : 'dim'); }
   }
 
   if (sec === 'vehicle') {
@@ -154,8 +179,31 @@ export function notesUrl(version, own) {
   return /^20\d\d\.\d{1,3}(\.\d{1,4}){0,3}$/.test(v) ? NOTES.replace('{v}', v) : '';
 }
 
+// a day: "today" or "Fr 05.12."; a moment: "20:14" today, else "Fr 20:14"
+function day(c, ms) {
+  const d = new Date(ms), now = new Date();
+  if (d.toDateString() === now.toDateString()) return c._t('i_today_s');
+  try { return new Intl.DateTimeFormat(c._locale(), { weekday: 'short', day: '2-digit', month: '2-digit' }).format(d); } catch (e) { return d.toLocaleDateString(); }
+}
+function when(c, ms) {
+  const d = new Date(ms);
+  if (d.toDateString() === new Date().toDateString()) return c._time(d);
+  try { return new Intl.DateTimeFormat(c._locale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' }).format(d); } catch (e) { return c._time(d); }
+}
+
 export function infoHtml(c, sec) {
-  const { sum, rows } = rowsFor(c, sec);
+  const { sum, rows, pills, tiles } = rowsFor(c, sec);
+  if (sec === 'security') {
+    if (!sum && !(pills && pills.length)) return '';
+    return (sum ? `<div class="isum hero ${sum.tone}"><ha-icon icon="${sum.icon}"></ha-icon><span>${esc(sum.text)}</span></div>` : '')
+      + (pills && pills.length ? `<div class="pills">${pills.map(p => `<span class="pl ${p.tone}" data-k="${p.k}"><ha-icon icon="${p.icon}"></ha-icon><span>${esc(p.text)}</span></span>`).join('')}</div>` : '');
+  }
+  if (sec === 'climate') {
+    if (!tiles || !tiles.length) return '';
+    const bars = b => b ? `<span class="lv">${[...Array(b[0])].map((_, i) => `<i${i < b[1] ? ' class="on"' : ''}></i>`).join('')}</span>` : '';
+    return `<div class="tiles">${tiles.map(x => `<div class="tile ${x.tone}" data-k="${x.k}">${x.auto ? '<em class="au">Auto</em>' : ''}<ha-icon icon="${x.icon}"></ha-icon><b>${esc(x.label)}</b>`
+      + (x.big ? `<span class="big">${esc(x.big)}</span>` : bars(x.bars)) + `<small>${esc(x.sub)}</small></div>`).join('')}</div>`;
+  }
   if (!rows.length) return '';
   const row = r => r.href
     ? `<a class="ir lnk ${r.tone}" href="${esc(r.href)}" target="_blank" rel="noopener noreferrer" title="${esc(c._t('i_notes'))}"><span class="k">${esc(r.k)}</span><span class="v">${esc(r.v)}</span></a>`
