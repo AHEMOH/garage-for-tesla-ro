@@ -220,89 +220,116 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .root.light.ro .tag.warn .pill small,.root.ro .stage.vivid .tag.warn .pill small{color:#b25400}
 .root.ro .foot.empty{display:none}
 
-/* ---------- info panel (read-only): same frosted glass as the menu ---------- */
+/* ---------- info (read-only): pictures instead of tables; over the stage on a tablet (dash), under it on a phone (stack) ---------- */
 .info{display:none}
-.root.has-info .info{display:grid;grid-column:1;grid-row:1;position:relative;z-index:3;align-content:start;grid-template-columns:var(--info-tpl,repeat(var(--info-cols,1),minmax(0,1fr)));color:var(--fg);
-  background:var(--glass);border:1px solid var(--glass-b);
-  -webkit-backdrop-filter:blur(30px) saturate(190%);backdrop-filter:blur(30px) saturate(190%);
-  box-shadow:inset 0 1px 0 var(--glass-hi),inset 0 -1px 0 rgba(0,0,0,.08),0 18px 44px rgba(0,0,0,.24)}
+.root.has-info{--menu-w:0px}
 .root.has-info .scredit{display:none}
-/* wide card: beside the car, where the menu used to be */
-.root.info-side{--menu-w:calc(var(--info-w,230px) + 32px)}
-.root.info-side .info{justify-self:end;align-self:start;width:var(--info-w,230px);max-height:calc((100% - 32px)/var(--ui,1));transform:scale(var(--ui,1));transform-origin:100% 0;margin:16px 16px 16px 0;border-radius:26px;padding:18px 18px 12px;gap:16px 22px;overflow-y:auto;scrollbar-width:none}
-.root.info-side .info::-webkit-scrollbar{display:none}
-/* narrower card: a strip of columns floating over the bottom of the stage; the car is centred in what is left above it */
-.root.info-strip{--menu-w:0px}
-.root.info-strip .info{align-self:end;justify-self:stretch;margin:0 12px 12px;border-radius:22px;padding:12px 16px 8px;gap:10px 18px}
-.root.info-strip .foot{bottom:var(--info-h,0px)}
-.root.info-strip .toast{bottom:calc(var(--info-h,0px) + 24px)}
-/* phone: the strip sits below the stage (two columns), the card grows with it */
-.root.narrow.info-strip{height:auto;min-height:0;grid-template-rows:auto auto}
-.root.narrow.info-strip .stage{height:var(--gft-h,62vh);min-height:380px}
-.root.narrow.info-strip .info{grid-row:2;align-self:start;margin:8px;padding:12px 14px 8px;gap:12px 16px}
-.isec{min-width:0}
-.isec .it{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:600;color:var(--fg2);letter-spacing:.6px;text-transform:uppercase;line-height:16px;margin:0 0 4px}
-.isec .it:after{content:"";flex:1;height:1px;background:var(--glass-b)}
-.ir{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:12.5px;line-height:19px}
-.ir .k{flex:0 1 auto;min-width:0;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ir .v{flex:none;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
-a.ir{color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
-a.ir .v{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;text-decoration-color:var(--fg3)}   /* a link, without taking room from the label */
-a.ir:active .v{opacity:.6}
-.ir.dim .v{color:var(--fg2);font-weight:500}
-.ir.warn .v{color:var(--orange)} .ir.ok .v{color:var(--green)} .ir.hl .v{color:var(--blue)}
-.isum{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;line-height:20px;margin-bottom:3px}
-.isum ha-icon{--mdc-icon-size:16px;flex:none}
-.isum span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.root.has-info .info{display:grid;color:var(--fg);--u:calc(1px*var(--ui,1))}
+.isec[hidden],.mapcard[hidden]{display:none!important}
+.cl,.tile,.card,.mapcard{position:relative;min-width:0;background:var(--glass);border:1px solid var(--glass-b);-webkit-backdrop-filter:blur(16px) saturate(170%);backdrop-filter:blur(16px) saturate(170%);box-shadow:inset 0 1px 0 var(--glass-hi),0 10px 30px rgba(0,0,0,.16)}
+/* the shield */
+.isum{display:flex;align-items:center;gap:calc(11*var(--u));font-weight:700;color:var(--fg)}
 .isum.ok{color:var(--green)} .isum.warn{color:var(--orange)}
-.root.light .ir.warn .v,.root.light .isum.warn{color:#b25400}
-.root.light .ir.ok .v,.root.light .isum.ok{color:#1d8a3e}
-.root.light .ir.hl .v{color:#0060df}
-/* the shield (security at a glance) and the climate tiles: over the whole width of the panel, without a title */
-.isec-security,.isec-climate{grid-column:1 / -1}
-.isec-security .it,.isec-climate .it{display:none}
-.isum.hero{gap:12px;font-size:21px;line-height:27px;padding:12px 16px;margin:0;border-radius:18px;background:color-mix(in srgb,currentColor 13%,transparent);border:1px solid color-mix(in srgb,currentColor 32%,transparent)}
-.isum.hero ha-icon{--mdc-icon-size:34px}
-.isum.hero span{white-space:normal;overflow:visible}
-.pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.pl{display:inline-flex;align-items:center;gap:6px;padding:5px 12px 5px 9px;border-radius:999px;font-size:12.5px;font-weight:600;line-height:18px;background:var(--tile);border:1px solid var(--tile-b);color:var(--fg);white-space:nowrap}
-.pl ha-icon{--mdc-icon-size:16px;flex:none}
-.pl.dim{color:var(--fg2);font-weight:500}
+.root.light .isum.warn{color:#b25400} .root.light .isum.ok{color:#1d8a3e}
+.isum.hero{font-size:calc(21*var(--u));line-height:1.25;padding:calc(13*var(--u)) calc(17*var(--u));border-radius:calc(16*var(--u));background:color-mix(in srgb,currentColor 13%,transparent);border:1px solid color-mix(in srgb,currentColor 32%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.isum.hero ha-icon{--mdc-icon-size:calc(33*var(--u));flex:none}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:calc(9*var(--u))}
+.pl{display:inline-flex;align-items:center;gap:6px;padding:calc(5*var(--u)) calc(12*var(--u)) calc(5*var(--u)) calc(9*var(--u));border-radius:999px;font-size:calc(12.5*var(--u));font-weight:600;background:var(--tile);border:1px solid var(--tile-b)}
+.pl ha-icon{--mdc-icon-size:calc(16*var(--u))}
 .pl.hl{color:var(--blue);background:color-mix(in srgb,var(--blue) 16%,transparent)}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(82px,1fr));gap:8px}
-.tile{display:flex;flex-direction:column;gap:3px;min-width:0;padding:9px 10px 8px;border-radius:14px;background:var(--tile);border:1px solid var(--tile-b);--tc:var(--fg)}
-.tile>ha-icon{--mdc-icon-size:20px;color:var(--tc)}
-.tile b{font-size:11.5px;font-weight:600;line-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tile .big{font-size:22px;font-weight:700;line-height:26px;font-variant-numeric:tabular-nums}
-.tile .lv{display:flex;gap:4px;height:26px;align-items:center}
-.tile .lv i{flex:1;height:6px;border-radius:3px;background:var(--fg3)}
-.tile .lv i.on{background:var(--tc)}
-.tile small{font-size:11px;line-height:15px;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tile.off>ha-icon,.tile.off b,.tile.off .big{opacity:.55}
-.tile{position:relative}
-.tile .au{position:absolute;top:8px;right:8px;font-style:normal;font-size:9.5px;font-weight:700;letter-spacing:.3px;line-height:14px;padding:0 5px;border-radius:5px;color:var(--fg2);border:1px solid var(--fg3)}
-.tile.heat{--tc:var(--red);background:color-mix(in srgb,var(--red) 15%,transparent);border-color:color-mix(in srgb,var(--red) 35%,transparent)}
-.tile.cool,.tile.on{--tc:var(--blue);background:color-mix(in srgb,var(--blue) 15%,transparent);border-color:color-mix(in srgb,var(--blue) 35%,transparent)}
-/* the strip under the car (cards of about 800 px): shield and pills on one line, low tiles */
-.root.info-strip .isec-security .ib{display:flex;align-items:center;gap:10px;min-width:0}
-.root.info-strip .isum.hero{flex:1;min-width:0;font-size:15px;line-height:20px;padding:6px 12px;border-radius:14px}
-.root.info-strip .isum.hero span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.root.info-strip .isum.hero ha-icon{--mdc-icon-size:22px}
-.root.info-strip .pills{margin-top:0;flex-wrap:nowrap}
-.root.info-strip .tile{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:6px;row-gap:2px;padding:6px 8px 5px}
-.root.info-strip .tile>ha-icon{--mdc-icon-size:16px}
-.root.info-strip .tile b{flex:1;min-width:0}
-.root.info-strip .tile .big{font-size:14px;line-height:15px}
-.root.info-strip .tile .lv{flex-basis:100%;height:8px}
-.root.info-strip .tile small{flex-basis:100%}
-.root.info-strip .tile>ha-icon{order:1}
-.root.info-strip .tile b{order:2}
-.root.info-strip .tile .big{order:3}
-.root.info-strip .tile .lv,.root.info-strip .tile small{order:4}
-.root.info-strip .tile .au{top:auto;bottom:5px;right:7px}
-.root.narrow .isec-security .ib{display:block}
-.root.narrow .pills{margin-top:8px;flex-wrap:wrap}
-.root.narrow .tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+/* climate: the big tile */
+.cl{display:flex;flex-direction:column;padding:calc(13*var(--u)) calc(16*var(--u));border-radius:calc(16*var(--u));--tc:var(--fg)}
+.th{display:flex;align-items:center;gap:calc(7*var(--u));min-width:0;color:var(--fg2);font-weight:600}
+.th b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cl .th{font-size:calc(13.5*var(--u))} .cl .th ha-icon{--mdc-icon-size:calc(20*var(--u));color:var(--tc)}
+.tt{display:flex;align-items:flex-end;gap:calc(18*var(--u));margin-top:calc(2*var(--u))}
+.tt small{display:block;font-size:calc(11*var(--u));color:var(--fg2)}
+.tt .big{display:block;font-size:calc(60*var(--u));font-weight:700;line-height:1.05;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.tt .to span{display:block;font-size:calc(31*var(--u));font-weight:700;line-height:1.15;color:var(--fg2)}
+.cs{margin-top:auto;padding-top:calc(4*var(--u));font-size:calc(13*var(--u));color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cx{display:flex;align-items:center;gap:calc(5*var(--u));font-size:calc(13*var(--u));line-height:1.35;white-space:nowrap;overflow:hidden}
+.cx span{overflow:hidden;text-overflow:ellipsis} .cx ha-icon{--mdc-icon-size:calc(15*var(--u));flex:none}
+.cx.dim{color:var(--fg2)} .cx.hl{color:var(--blue)}
+.cl.heat{--tc:var(--red);background:color-mix(in srgb,var(--red) 15%,transparent);border-color:color-mix(in srgb,var(--red) 35%,transparent)}
+.cl.cool,.cl.on{--tc:var(--blue);background:color-mix(in srgb,var(--blue) 15%,transparent);border-color:color-mix(in srgb,var(--blue) 35%,transparent)}
+/* climate: seats, wheel and defrost as symbols in the tile (the colour says it: grey off, red heating, blue ventilating) */
+.tt .chs{margin-left:auto;align-self:center;display:grid;grid-template-columns:repeat(var(--cc,2),calc(38*var(--u)));gap:calc(6*var(--u))}
+.ch{position:relative;display:grid;place-items:center;height:calc(38*var(--u));border-radius:calc(10*var(--u));color:var(--fg2);background:color-mix(in srgb,var(--fg) 7%,transparent)}
+.ch ha-icon{--mdc-icon-size:calc(21*var(--u))}
+.ch.heat{color:var(--red);background:color-mix(in srgb,var(--red) 22%,transparent)}
+.ch.cool{color:var(--blue);background:color-mix(in srgb,var(--blue) 22%,transparent)}
+.ch em{position:absolute;right:calc(3*var(--u));top:calc(2*var(--u));font-style:normal;font-size:calc(8.5*var(--u));font-weight:800;line-height:1;color:inherit;opacity:.85}
+/* overheat protection and sentry mode: they run on their own while parked and draw power, so each is a tile that lights up */
+.gds{display:grid;gap:calc(10*var(--u))}
+.tile{display:flex;flex-direction:column;justify-content:center;gap:calc(4*var(--u));min-width:0;padding:calc(10*var(--u)) calc(14*var(--u));border-radius:calc(14*var(--u));--tc:var(--fg2)}
+.tile .th{font-size:calc(12.5*var(--u))} .tile .th ha-icon{--mdc-icon-size:calc(19*var(--u));flex:none;color:var(--tc)}
+.tile small{font-size:calc(15*var(--u));font-weight:600;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile.warn{--tc:var(--orange);background:color-mix(in srgb,var(--orange) 15%,transparent);border-color:color-mix(in srgb,var(--orange) 38%,transparent)}
+.tile.cool{--tc:var(--blue);background:color-mix(in srgb,var(--blue) 15%,transparent);border-color:color-mix(in srgb,var(--blue) 38%,transparent)}
+.tile.alarm{--tc:var(--red);background:color-mix(in srgb,var(--red) 15%,transparent);border-color:color-mix(in srgb,var(--red) 38%,transparent)}
+.tile.warn small,.tile.cool small,.tile.alarm small{color:var(--tc)}
+/* charging and driving: a card each, the figures big */
+.card{display:flex;flex-direction:column;padding:calc(13*var(--u)) calc(17*var(--u));border-radius:calc(16*var(--u))}
+.card .hd{display:flex;align-items:center;gap:calc(6*var(--u));min-width:0;font-size:calc(10*var(--u));font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--fg2)}
+.card .hd ha-icon{--mdc-icon-size:calc(14*var(--u));flex:none}
+.card .hd em{margin-left:auto;font-style:normal;font-weight:500;letter-spacing:0;text-transform:none;font-size:calc(11*var(--u));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.card.chg{background:color-mix(in srgb,var(--green) 13%,transparent);border-color:color-mix(in srgb,var(--green) 32%,transparent)}
+.card.chg .hd{color:var(--green)}
+.kps{display:flex;align-items:flex-end;gap:calc(20*var(--u));margin-top:calc(6*var(--u));min-width:0}
+.kpi{min-width:0}
+.kpi .n{display:block;font-size:calc(21*var(--u));font-weight:700;line-height:1.2;white-space:nowrap;font-variant-numeric:tabular-nums}
+.kpi .n u{text-decoration:none;font-size:.58em;font-weight:600;color:var(--fg2);margin-left:.2em}
+.kpi.big .n{font-size:calc(37*var(--u));letter-spacing:-.02em;line-height:1.12}
+.kpi.big .n u{font-size:.46em;letter-spacing:0}
+.kpi small{display:block;font-size:calc(11*var(--u));color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi.dim .n{color:var(--fg2)} .kpi.ok .n{color:var(--green)} .kpi.warn .n{color:var(--orange)}
+.root.light .kpi.ok .n{color:#1d8a3e} .root.light .kpi.warn .n{color:#b25400}
+.bar{position:relative;height:calc(10*var(--u));border-radius:99px;background:var(--fg3);margin-top:auto}
+.kps{margin-bottom:calc(12*var(--u))}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:var(--fg)}
+.bar.chg i{background:var(--green)}
+.bar b{position:absolute;top:calc(-4*var(--u));bottom:calc(-4*var(--u));width:3px;margin-left:-3px;border-radius:2px;background:var(--fg)}
+.ft{display:flex;justify-content:space-between;gap:calc(10*var(--u));margin-top:calc(7*var(--u));font-size:calc(11*var(--u));color:var(--fg2);min-width:0}
+.ft>span{display:inline-flex;align-items:center;gap:calc(4*var(--u));min-width:0;white-space:nowrap}
+.ft>span>span{overflow:hidden;text-overflow:ellipsis}
+.ft ha-icon{--mdc-icon-size:calc(13*var(--u));flex:none}
+.ft .dim{opacity:.6} .ft .hl{color:var(--blue)} .ft .warn{color:var(--orange)}
+.scale{position:relative;height:calc(10*var(--u));border-radius:99px;margin-top:auto;background:linear-gradient(90deg,var(--green) 0 var(--g),var(--gray) var(--g) var(--n),var(--orange) var(--n) 100%)}
+.scale i{position:absolute;top:calc(-6*var(--u));width:calc(5*var(--u));height:calc(22*var(--u));margin-left:calc(-2.5*var(--u));border-radius:3px;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.45)}
+.scl{display:flex;margin-top:calc(6*var(--u));font-size:calc(11*var(--u));color:var(--fg2)}
+.scl span{text-align:center;white-space:nowrap} .scl span:last-child{flex:1}
+/* the car's state: lines under the header */
+.vls{display:flex;flex-direction:column;gap:6px}
+.vls:empty{display:none}
+.vl b{color:var(--fg);font-weight:600}
+.vl .up,.vl .up a{color:var(--blue)} .root.light .vl .up,.root.light .vl .up a{color:#0060df}
+.vl .warn{color:var(--orange)}
+.vl.nav ha-icon{color:var(--blue)}
+.vl a.vlink{pointer-events:auto;color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;text-decoration-color:var(--fg3)}
+/* tablet: over the stage; the shield top right, the tiles along the bottom, nothing scrolls */
+.root.dash .info{position:absolute;inset:0;z-index:2;pointer-events:none;padding:calc(22*var(--u)) calc(24*var(--u)) calc(4*var(--u));gap:calc(10*var(--u));
+  grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-areas:". sec sec" ". . ." "clim chg drv" "cr cr cr"}
+.root.dash .isec-security{grid-area:sec;justify-self:end;width:min(calc(440*var(--u)),100%)}
+.root.dash .isec-climate{grid-area:clim;display:flex;gap:calc(10*var(--u));height:calc(170*var(--u))}
+.root.dash .isec-charging{grid-area:chg;min-width:0} .root.dash .isec-drive{grid-area:drv;min-width:0}
+.root.dash .card{height:calc(170*var(--u))}
+.root.dash .cl{flex:1 1 auto}
+.root.dash .gds{flex:none;width:calc(165*var(--u));grid-auto-rows:minmax(0,1fr)}
+.root.dash .mapcard{display:none}
+.root.dash .info .credit{grid-area:cr;margin:0;text-align:center;font-size:max(9px,calc(9*var(--u)));line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.root.dash .info a,.root.dash .info .credit{pointer-events:auto}
+/* phone: the stage on top, the tiles under it, the page scrolls */
+.root.stack{height:auto;min-height:0;grid-template-rows:auto auto}
+.root.stack .stage{height:var(--gft-h,clamp(380px,58vh,620px))}
+.root.stack .info{grid-row:2;grid-template-columns:minmax(0,1fr);gap:10px;padding:10px 12px 14px;align-content:start}
+.root.stack .isec-climate{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.root.stack .gds{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.root.stack .tile{min-height:66px}
+.root.stack .card{min-height:150px}
+.root.stack .kps{justify-content:space-between}
+.root.stack .kpi:not(.big){text-align:right}
+.root.stack .mapcard{height:220px;border-radius:18px;overflow:hidden}
+.root.stack .info .credit{margin:2px 0 0;font-size:10px;line-height:14px;text-align:center}
 /* ---------- mini-map: a faint schematic of where the car is, behind the 3D canvas ---------- */
 .mmap{position:absolute;pointer-events:none;opacity:0;transition:opacity 1.2s var(--ease)}.mmap.on{opacity:1}
 .mosm{position:absolute;font-size:calc(9px*var(--ui,1));line-height:1;letter-spacing:.2px;color:var(--fg3);white-space:nowrap}
@@ -319,7 +346,5 @@ a.ir:active .v{opacity:.6}
 .maddr span{overflow:hidden;text-overflow:ellipsis}
 .maddr .mnav{color:var(--blue);font-weight:700}
 .root.light .maddr .mnav{color:#0060df}
-.info .credit{grid-column:1 / -1;margin:0;font-size:10px;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.root.info-side .info .credit,.root.narrow .info .credit{white-space:normal}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation-duration:.01ms!important}}
 `;

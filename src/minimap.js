@@ -219,10 +219,13 @@ export class MiniMap {
     }
 
     // the soft edge: full strength around the middle, running out to nothing before the borders of the picture
-    const rx = (o.rx || .7) * W, ry = (o.ry || .7) * H, gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
-    gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(.3, 'rgba(0,0,0,1)'); gr.addColorStop(.55, 'rgba(0,0,0,.6)'); gr.addColorStop(.8, 'rgba(0,0,0,.2)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-    g.setTransform(rx, 0, 0, ry, o.ax * W, o.ay * H); g.globalCompositeOperation = 'destination-in'; g.fillStyle = gr; g.fillRect(-20, -20, 40, 40);
-    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over';
+    // (a picture in a card of its own, rx ≥ 3, keeps its hard edge)
+    if ((o.rx || .7) < 3) {
+      const rx = (o.rx || .7) * W, ry = (o.ry || .7) * H, gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+      gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(.3, 'rgba(0,0,0,1)'); gr.addColorStop(.55, 'rgba(0,0,0,.6)'); gr.addColorStop(.8, 'rgba(0,0,0,.2)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.setTransform(rx, 0, 0, ry, o.ax * W, o.ay * H); g.globalCompositeOperation = 'destination-in'; g.fillStyle = gr; g.fillRect(-20, -20, 40, 40);
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over';
+    }
     this.draws++;
   }
 }

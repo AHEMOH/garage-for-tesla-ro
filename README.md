@@ -9,14 +9,15 @@ A fork of [Garage for Tesla](https://github.com/diogopires21-alt/garage-for-tesl
 ## What this fork adds
 
 - **`readonly: true`**: no controls menu, no shortcuts, no confirmation dialogs. The tags on the car are plain labels. The card cannot call any Home Assistant service in this mode, so it can neither send a command nor wake the car.
-- **Info panel** in read-only mode, in the same frosted glass as the menu. At the top a big **shield** ("All closed and locked", or what is open) with pills for Sentry and cabin overheat protection; then the **climate as tiles**, as on the car's screen (cabin, seat heaters, steering wheel, defrost: grey while off, red while heating, blue while cooling); then tables for **Charging**, **Drives** (today's distance, an estimated consumption and how good it is, the last trip, what the car lost while parked) and **Vehicle**. Beside the car on wide cards, under the car on narrower ones. Values that are unknown or unavailable are left out.
+- **Info panel** in read-only mode, no tables, everything as tiles in frosted glass. Top right a big **shield** ("All closed and locked", or what is open). Along the bottom a wide **climate** tile (inside and outside temperature; seat heaters, steering wheel and defrost as symbols: grey while off, red while heating, blue while ventilating), a tile each for **cabin overheat protection** (off, fan only, with A/C, cooling now) and **Sentry Mode**, which run on their own while the car is parked and draw power, and a card each for **Charging** (charged today, last charge, this month, battery bar with the limit, battery heater) and **Drives** (today's distance, an estimated consumption on a scale, what the car lost while parked, the last trip). The car's state (online or asleep, odometer, software and update, navigation) as lines under the header. Values that are unknown or unavailable are left out.
+- **Nothing scrolls on a tablet**: on a wide card the tiles lie over the stage, the car stays in the middle and can be turned with a finger. On a narrow card (a phone) the tiles go under the car and the page scrolls: swipe up and down to scroll, sideways to turn the car.
 - **Tags show the state**: a closed frunk says "Closed", not "Open" (the action). Open is orange.
 - **The empty menu disappears**: with nothing to control there is no empty "Controls" panel and no menu button, and the car is centred in the whole card.
 - **Doors, frunk and tailgate really open** on the Model Y (2025+) models: an open door swings out on its hinge with its window, handle, mirror and inner panel, the hood and the tailgate lift, and the camera backs off a little so everything stays in the picture. A courtesy light comes on inside, so you look into the cabin, the cargo area and the front trunk (with its tub) instead of into a black hole. The orange pulse stays on the open part.
 - **Model Y Standard (2026)** as its own `car_model`: no light bar across the front and no lamp pods in the bumper corners, a plain tailgate with a black band between the tail lamps that carries the lettering, tail lamps with one band of light (along the top, down the outer edge), 18" wheels with the dark "Aperture" covers (a flat star with seven broad spokes under seven faceted fields, a seven-sided cap, the opening for the valve).
 - **Licence plate**: `plate: "GF T 2026E"` writes your plate on the front and the rear plate of the Model Y models; `plate_country: D` adds the blue EU band.
-- **Mini-map** (`map: true`): a faint street plan of where the car is, in a corner of the card behind the car, in the light or the dark look of the card, with the address (street and house number) in the corner. It is drawn by the card from the map data Home Assistant itself serves, see [Mini-map](#mini-map).
-- **Fits the screen it is on**: on a big screen (a Full HD tablet showing the card at 1920 px) the header, the labels on the car and the info panel grow with the card; on a phone the labels on the car appear only for what is open, unlocked or plugged in, and no label leaves the card. `scale` and `tags` set both by hand.
+- **Mini-map** (`map: true`): a faint street plan of where the car is: with the info panel on the right between the shield and the tiles (on a phone a card of its own under the tiles), without it in a corner of the card behind the car; in the light or the dark look of the card, with the address (street and house number) in the corner. It is drawn by the card from the map data Home Assistant itself serves, see [Mini-map](#mini-map).
+- **Fits the screen it is on**: on a big screen (a Full HD tablet showing the card at 1920 px) the header, the labels on the car and the tiles grow with the card (and shrink a little on a small tablet); on a phone the labels on the car appear only for what is open, unlocked or plugged in, and no label leaves the card. `scale` and `tags` set both by hand.
 - **Release notes**: in the info panel the software version is a link to the release notes of exactly that version.
 - **`language`**: `en`, `de` or `pt`, independent of the Home Assistant profile language.
 - **`fps`**: optional frame limit for tablets that show the card all day.
@@ -36,7 +37,6 @@ Without `readonly` the card behaves like the original 1.6.0, except for the tag 
 type: custom:garage-for-tesla-ro-card
 readonly: true
 info: [security, climate, charging, drive, vehicle]   # optional: which sections, in which order; false = no panel
-info_position: auto                            # auto (beside the car from 1100 px card width, else below), side, bottom
 battery_kwh: 60                                # optional: usable battery for the consumption estimate (default 60 for the Model Y Standard, else 75)
 language: de                                   # optional
 ```
@@ -45,11 +45,11 @@ What the panel shows:
 
 | Section | Always | Only when it applies |
 |---|---|---|
-| `security` | The shield: "All closed and locked", or by name what is unlocked or open (doors, windows, frunk, trunk, charge port; an open port with the cable in is fine). Pills: Sentry, cabin overheat protection (on, off, fan only, cooling) | Pill "Person in car" |
-| `climate` | Tiles: climate with the inside temperature and the target, driver and passenger seat heaters (level as bars), steering wheel, defrost. "Auto" on a tile whose heater runs automatically | Rear seat heaters, preconditioning and battery heater while on |
-| `charging` | Charge limit, charge current, cable, cable lock, scheduled charging, last charge (energy and day), charged today, charged this month | While charging: where (home, Supercharger, other), power, current and voltage, charge speed, energy added, full at |
-| `drive` | Driven today, consumption (kWh/100 km, estimated) with a grade (good up to 17.5, normal up to 22, high above), last trip (distance and duration), battery lost while parked since the last trip or charge | Consumption of the last trip on a day without driving |
-| `vehicle` | Location, status (online or asleep), time of the last reading, odometer, software version | Update available; while navigating: arrival (time and minutes left), distance left, and, where the integration has them, destination, battery at arrival and traffic delay |
+| `security` | The shield: "All closed and locked", or by name what is unlocked or open (doors, windows, frunk, trunk, charge port; an open port with the cable in is fine) | Pill "Person in car" |
+| `climate` | Climate tile: inside temperature (big), outside temperature, on or off with the target; driver and passenger seat heaters, steering wheel and defrost as symbols ("A" on a heater that runs automatically; pointing at a symbol says its level). A tile for cabin overheat protection (off, fan only, with A/C, "cooling now"; orange while on, blue while it cools) and one for Sentry Mode (red while on) | Rear seat heaters and preconditioning while on |
+| `charging` | Charged today (big), last charge (energy and day), charged this month, battery bar with the charge limit, cable, battery heater | While charging (the card turns green): power and where (home, Supercharger, other), energy added, full at, current and voltage. Scheduled charging |
+| `drive` | Driven today, consumption (kWh/100 km, estimated) on a scale (good up to 17.5, normal up to 22, high above), battery lost while parked since the last trip or charge, last trip (distance and duration) | |
+| `vehicle` | Lines under the header: online or asleep with the time of the last reading, odometer, software version and whether an update is waiting | While navigating: destination, arrival (time and minutes left), distance left, battery at arrival, traffic delay |
 
 "Charged today" and "this month" come from Home Assistant's own long-term statistics of the "energy added" sensor; the drives from the history of the odometer, the range, the battery level and the charging state over the last 48 hours. These are two reads of Home Assistant's database, each at most every 10 minutes (the drives also when the odometer moves). They are not commands, and they do not reach the car.
 
@@ -62,30 +62,30 @@ The **software version** (and the version of a waiting update) is a link: a tap 
 | Charging | Something open |
 |---|---|
 | ![Charging at home](docs/readonly-charging.png) | ![Unlocked, door, window and frunk open](docs/readonly-open.png) |
-| **Wide card: panel beside the car** | **Light theme** |
-| ![Wide card](docs/readonly-side.png) | ![Light theme, driver door open](docs/readonly-light.png) |
+| **Narrower card: the tiles under the car** | **Light theme** |
+| ![Narrower card](docs/readonly-narrow.png) | ![Light theme, driver door open](docs/readonly-light.png) |
 
 ### Mini-map
 
 ```yaml
 map: true
-map_position: bottom-right   # bottom-right (default), bottom-left, top-right, top-left
+map_position: bottom-right   # only without the info panel: bottom-right (default), bottom-left, top-right, top-left
 map_span: 400                # optional: metres shown across 300 px; default 400 while parked, 1500 while driving
 map_address: true            # the address in the corner of the map; false = none
 map_destination: true        # while the car is being navigated somewhere: show the destination too; false = the car only
 ```
 
-| Wide card: beside the panel, under the car | Narrower card, light theme |
+| Full HD: on the right, between the shield and the tiles | Light theme |
 |---|---|
-| ![Mini-map beside the info panel](docs/map-side.png) | ![Mini-map in the light theme](docs/map-light.png) |
+| ![Mini-map on the right](docs/map-side.png) | ![Mini-map in the light theme](docs/map-light.png) |
 | **On the way: car and destination** | **Model Y Standard: tail lamps, black band, wheel covers** |
 | ![Car and destination on the map](docs/map-destination.png) | ![Model Y Standard from behind](docs/standard-rear.png) |
 
-A schematic street plan without labels: streets by importance, railways, water, green areas and, in the close view, buildings; a blue dot for the car. It lies behind the car and fades out towards it. With the info panel beside the car, "bottom right" is the free corner under the panel, or, when the panel takes the whole height, the corner beside it under the car.
+A schematic street plan without labels: streets by importance, railways, water, green areas and, in the close view, buildings; a blue dot for the car. With the info panel it takes the right side of the card, between the shield and the tiles, behind the car, and fades out towards the car; on a phone it is a card of its own under the tiles. Without the info panel it sits in a corner (`map_position`) and fades out towards the car.
 
 - **Where the data comes from:** OpenStreetMap vector tiles from Home Assistant's own map tile service (`/api/map_tiles/…`, **Home Assistant 2026.11 or newer**). The card asks only your Home Assistant, with the session the dashboard already has: the few small tiles around the car (one to four while parked), and new ones only when the car has moved out of them. No map service is contacted by the card and no API key is needed. On an older Home Assistant there is simply no map.
 - **The address** ("Parkstraße 7a", while driving the street alone) is worked out from the same tiles, without a geocoding service. The tiles carry house numbers as points and street names along the streets, but not which street a number belongs to. So the card takes the house number nearest to the car (within 40 m) and the named street nearest to that house. That is a good guess, not a land register: at a corner, or with the last position from in front of an underground car park, it can be the neighbour's. If you have a sensor with the real address, give it to the card and it shows that instead: `entities: { address: sensor.my_car_address }`.
-- **On the way somewhere:** while the car is being navigated to a destination, the map shows both: the car (a blue dot) and the destination (a ring), with a dotted straight line between them, and it zooms out as far as that takes, using coarser tiles for a destination far away. The corner says "➜ Destination · 14:32 · 12 km": the time of arrival and the distance left as the car reports them (the info panel has the same as rows), and for the destination the name the integration gives or, without one, the place whose name on the map is nearest to it. The car tells Home Assistant where it is going but not which way it takes, so no route is drawn. `map_destination: false` keeps the map around the car.
+- **On the way somewhere:** while the car is being navigated to a destination, the map shows both: the car (a blue dot) and the destination (a ring), with a dotted straight line between them, and it zooms out as far as that takes, using coarser tiles for a destination far away. The corner says "➜ Destination · 14:32 · 12 km": the time of arrival and the distance left as the car reports them (the lines under the header say the same), and for the destination the name the integration gives or, without one, the place whose name on the map is nearest to it. The car tells Home Assistant where it is going but not which way it takes, so no route is drawn. `map_destination: false` keeps the map around the car.
 - **The car is not involved:** the position is the one the `location` device tracker already has. Nothing is called, nothing wakes the car.
 - **Off by default**, because the map and the address show where the car is, which usually means where you live. Think of it before you post a screenshot.
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [ODbL](https://opendatacommons.org/licenses/odbl/).
@@ -98,8 +98,8 @@ A schematic street plan without labels: streets by importance, railways, water, 
 
 The card takes the whole height it is given; in a **Panel** view that is the whole screen. In read-only mode it then adapts by itself:
 
-- wider than 1280 px (and with the panel beside the car): header, labels on the car, info panel and the address are scaled up, up to 1.6 times. `scale: 1.3` sets the factor by hand, `scale: 1` switches it off;
-- narrower than 640 px: the info panel goes below the car in two columns, and the labels on the car are shown only for what is open, unlocked or plugged in (`tags: always` shows all of them, `tags: alerts` gives the quiet look on every screen, `tags: none` removes them).
+- a card at least 900 px wide (a tablet in landscape): the tiles lie over the stage, nothing scrolls, the car can be turned. Header, labels on the car and tiles follow the size of the card (1280 × 720 is 1:1, up to 1.6 times on Full HD, down to 0.75 times). `scale: 1.3` sets the factor by hand, `scale: 1` switches it off;
+- narrower (a phone, a tablet in portrait): the car on top, the tiles under it, the card is as tall as it needs and the page scrolls; vertical swipes on the car scroll, sideways ones turn it. Below 640 px the labels on the car are shown only for what is open, unlocked or plugged in (`tags: always` shows all of them, `tags: alerts` gives the quiet look on every screen, `tags: none` removes them).
 
 ![Garage for Tesla](docs/preview-dark.png)
 
@@ -198,12 +198,11 @@ feedback: true                       # false hides "Suggest an idea" and "Report
 readonly: false                      # true: display only, see "Read-only mode" above
 info: [security, climate, charging, drive, vehicle]   # read-only: sections of the info panel; false = no panel
 battery_kwh: 60                      # read-only, optional: usable battery for the consumption estimate
-info_position: auto                  # read-only: auto, side, bottom
 release_notes: true                  # read-only: the software version links to its release notes; false = plain text
 tags: auto                           # read-only: labels on the car: auto (all; on a phone only what is open, unlocked or plugged in), always, alerts, none
-scale: 1.2                           # read-only, optional: size of header, labels and info panel (default: grows by itself on screens wider than 1280 px)
+scale: 1.2                           # read-only, optional: size of header, labels and tiles (default: follows the size of the card)
 map: false                           # true: mini-map of where the car is (Home Assistant 2026.11+), see "Mini-map" above
-map_position: bottom-right           # bottom-right, bottom-left, top-right, top-left
+map_position: bottom-right           # without the info panel: bottom-right, bottom-left, top-right, top-left
 map_span: 400                        # optional: metres across 300 px (default: 400 parked, 1500 driving)
 map_address: true                    # the address in the corner of the mini-map; false = none
 map_destination: true                # while navigating, the mini-map shows car and destination; false = the car only

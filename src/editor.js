@@ -15,7 +15,8 @@ class GarageForTeslaCardEditor extends HTMLElement {
     const actions = Object.keys(SLOTS).filter(k => SLOTS[k].kind === 'action' && found[k] && !TAG_KEYS.includes(k));
     const sc = this._config.shortcuts || DEFAULT_SHORTCUTS;
     const opt = k => ({ value: k, label: this._tr(k) });
-    const ro = !!this._config.readonly;
+    const ro = !!this._config.readonly, info = this._config.info;
+    const infoOn = ro && info !== false && !(Array.isArray(info) && !info.length);   // with the info panel the map has its fixed place (map_position applies only without it)
     return [
       { name: 'device_id', selector: { device: { filter: { manufacturer: 'Tesla' } } } },
       // só aparece quando há um carro do TeslaMate no HA e o carro escolhido não é ele
@@ -30,10 +31,9 @@ class GarageForTeslaCardEditor extends HTMLElement {
       { type: 'grid', name: '', schema: [{ name: 'plate', selector: { text: {} } }, { name: 'plate_country', selector: { text: {} } }] },
       { name: 'charger', selector: { select: { mode: 'dropdown', options: ['plugged', 'always', 'off'].map(k => ({ value: k, label: this._tr('wc_' + k) })) } } },
       { name: 'readonly', selector: { boolean: {} } },
-      // read-only: no shortcuts and no menu to choose; instead, which sections the info panel shows and where it sits
+      // read-only: no shortcuts and no menu to choose; instead, which sections the info panel shows (where it goes follows from the width)
       ...(ro ? [
         { name: 'info', selector: { select: { multiple: true, mode: 'list', options: INFO_SECTIONS.map(s => ({ value: s, label: this._tr(INFO_TITLES[s]) })) } } },
-        { name: 'info_position', selector: { select: { mode: 'dropdown', options: ['auto', 'side', 'bottom'].map(k => ({ value: k, label: this._tr('ip_' + k) })) } } },
         { name: 'release_notes', selector: { boolean: {} } },
         { name: 'tags', selector: { select: { mode: 'dropdown', options: ['auto', 'always', 'alerts', 'none'].map(k => ({ value: k, label: this._tr('tg_' + k) })) } } },
         { name: 'scale', selector: { number: { min: 0.7, max: 2, step: 0.05, mode: 'box' } } },
@@ -43,7 +43,7 @@ class GarageForTeslaCardEditor extends HTMLElement {
         { name: 'menu', selector: { select: { multiple: true, mode: 'list', options: actions.filter(k => k === 'climate' || !sc.includes(k)).map(opt) } } },
       ]),
       { name: 'map', selector: { boolean: {} } },
-      ...(this._config.map === true ? [{ name: 'map_address', selector: { boolean: {} } }, { name: 'map_destination', selector: { boolean: {} } }, { name: 'map_position', selector: { select: { mode: 'dropdown', options: [['bottom-right', 'br'], ['bottom-left', 'bl'], ['top-right', 'tr'], ['top-left', 'tl']].map(([value, k]) => ({ value, label: this._tr('mp_' + k) })) } } }] : []),
+      ...(this._config.map === true ? [{ name: 'map_address', selector: { boolean: {} } }, { name: 'map_destination', selector: { boolean: {} } }, ...(infoOn ? [] : [{ name: 'map_position', selector: { select: { mode: 'dropdown', options: [['bottom-right', 'br'], ['bottom-left', 'bl'], ['top-right', 'tr'], ['top-left', 'tl']].map(([value, k]) => ({ value, label: this._tr('mp_' + k) })) } } }])] : []),
       { name: 'language', selector: { select: { mode: 'dropdown', options: [{ value: 'auto', label: this._tr('ed_auto') }, { value: 'en', label: 'English' }, { value: 'de', label: 'Deutsch' }, { value: 'pt', label: 'Português' }] } } },
       { name: 'height', selector: { text: {} } },
       { name: 'feedback', selector: { boolean: {} } },
@@ -88,7 +88,7 @@ class GarageForTeslaCardEditor extends HTMLElement {
         if (cfg.release_notes !== false || !cfg.readonly) delete cfg.release_notes;   // on is the default
         if (cfg.tags === 'auto' || !cfg.readonly) delete cfg.tags;
         if (!cfg.readonly || !(+cfg.scale > 0)) delete cfg.scale;
-        if (cfg.info_position === 'auto' || !cfg.readonly) delete cfg.info_position;
+        delete cfg.info_position;   // gone in 1.6.0-ro.7: the layout follows from the width of the card
         if (!cfg.readonly || (Array.isArray(cfg.info) && cfg.info.length === INFO_SECTIONS.length && cfg.info.every((s, i) => s === INFO_SECTIONS[i]))) delete cfg.info;   // the default needs no entry
         this._config = cfg;
         this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: cfg }, bubbles: true, composed: true }));
@@ -96,7 +96,7 @@ class GarageForTeslaCardEditor extends HTMLElement {
       this.appendChild(this._form);
     }
     const h = this._hass, dev = this._config.device_id || findTeslaVehicle(h), found = detectEntities(h, dev);
-    const data = Object.assign({ car_model: 'model3_highland', color: 'pearl_white', interior: 'white', theme: 'auto', charger: 'plugged', feedback: true, readonly: false, language: 'auto', info_position: 'auto' }, this._config);
+    const data = Object.assign({ car_model: 'model3_highland', color: 'pearl_white', interior: 'white', theme: 'auto', charger: 'plugged', feedback: true, readonly: false, language: 'auto' }, this._config);
     if (data.readonly && data.info == null) data.info = INFO_SECTIONS.slice();
     data.map = data.map === true; data.release_notes = data.release_notes !== false; data.map_address = data.map_address !== false; data.map_destination = data.map_destination !== false; if (!data.tags) data.tags = 'auto';
     if (!data.map_position) data.map_position = 'bottom-right';
