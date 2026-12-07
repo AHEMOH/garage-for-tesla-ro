@@ -19,7 +19,7 @@ const STR = {
     ed_charger: 'Charger next to the car', wc_plugged: 'Only while plugged in', wc_always: 'Always', wc_off: 'Never',
     ed_charger_help: 'Wall Connector when charging at a normal (AC) charger, Supercharger when fast charging. "Always" also shows the Wall Connector, with the cable coiled, when the car is unplugged.',
     ed_auto: 'Follow Home Assistant', ed_light: 'Light', ed_dark: 'Dark', ed_height: 'Height (optional, e.g. 720px)', ed_feedback: 'Show "Suggest an idea" and "Report a problem"', fb_idea: 'Suggest an idea', fb_bug: 'Report a problem',
-    pearl_white: 'Pearl White', stealth_grey: 'Stealth Grey', quicksilver: 'Quicksilver', diamond_black: 'Diamond Black', solid_black: 'Solid Black', ultra_red: 'Ultra Red', deep_blue: 'Deep Blue', marine_blue: 'Marine Blue', red_multicoat: 'Red Multi-Coat', midnight_silver: 'Midnight Silver', silver_metallic: 'Silver Metallic', glacier_blue: 'Glacier Blue', frost_blue: 'Frost Blue', coastal_blue: 'Coastal Blue', midnight_cherry: 'Midnight Cherry Red',
+    pearl_white: 'Pearl White', stealth_grey: 'Stealth Grey', quicksilver: 'Quicksilver', diamond_black: 'Diamond Black', solid_black: 'Solid Black', ultra_red: 'Ultra Red', deep_blue: 'Deep Blue', marine_blue: 'Marine Blue', red_multicoat: 'Red Multi-Coat', midnight_silver: 'Midnight Silver', silver_metallic: 'Silver Metallic', glacier_blue: 'Glacier Blue', frost_blue: 'Frost Blue', lunar_silver: 'Lunar Silver', coastal_blue: 'Coastal Blue', midnight_cherry: 'Midnight Cherry Red',
     menu_title: 'Controls', not_affiliated: 'Not affiliated with Tesla, Inc.', off_short: 'Off',
   },
   pt: {
@@ -42,7 +42,7 @@ const STR = {
     ed_charger: 'Carregador ao lado do carro', wc_plugged: 'Só com o cabo ligado', wc_always: 'Sempre', wc_off: 'Nunca',
     ed_charger_help: 'Wall Connector nas cargas normais e Supercharger nas cargas rápidas. "Sempre" mostra também o Wall Connector, com o cabo enrolado, quando o carro não está ligado.',
     ed_auto: 'Igual ao Home Assistant', ed_light: 'Claro', ed_dark: 'Escuro', ed_height: 'Altura (opcional, ex.: 720px)', ed_feedback: 'Mostrar "Dar sugestão" e "Reportar problema"', fb_idea: 'Dar sugestão', fb_bug: 'Reportar problema',
-    pearl_white: 'Branco Pérola', stealth_grey: 'Cinzento Stealth', quicksilver: 'Quicksilver', diamond_black: 'Preto Diamante', solid_black: 'Preto Sólido', ultra_red: 'Vermelho Ultra', deep_blue: 'Azul Profundo', marine_blue: 'Azul Marinho', red_multicoat: 'Vermelho Multicamada', midnight_silver: 'Prateado Meia-Noite', silver_metallic: 'Prateado Metalizado', glacier_blue: 'Azul Glaciar', frost_blue: 'Azul Gelo', coastal_blue: 'Azul Costeiro', midnight_cherry: 'Vermelho Cereja Meia-Noite',
+    pearl_white: 'Branco Pérola', stealth_grey: 'Cinzento Stealth', quicksilver: 'Quicksilver', diamond_black: 'Preto Diamante', solid_black: 'Preto Sólido', ultra_red: 'Vermelho Ultra', deep_blue: 'Azul Profundo', marine_blue: 'Azul Marinho', red_multicoat: 'Vermelho Multicamada', midnight_silver: 'Prateado Meia-Noite', silver_metallic: 'Prateado Metalizado', glacier_blue: 'Azul Glaciar', frost_blue: 'Azul Gelo', lunar_silver: 'Prateado Lunar', coastal_blue: 'Azul Costeiro', midnight_cherry: 'Vermelho Cereja Meia-Noite',
     menu_title: 'Controlos', not_affiliated: 'Sem ligação à Tesla, Inc.', off_short: 'Desl.',
   },
   // alemão: tradução enviada por dedeyo no pedido #2 (29/11/2026), revista
@@ -66,7 +66,7 @@ const STR = {
     ed_charger: 'Ladestation neben dem Auto', wc_plugged: 'Nur wenn eingesteckt', wc_always: 'Immer', wc_off: 'Nie',
     ed_charger_help: 'Wall Connector beim Laden an einer normalen (AC-)Ladestation, Supercharger beim Schnellladen. "Immer" zeigt den Wall Connector auch, wenn das Auto nicht eingesteckt ist, mit aufgerolltem Kabel.',
     ed_auto: 'Wie Home Assistant', ed_light: 'Hell', ed_dark: 'Dunkel', ed_height: 'Höhe (optional, z. B. 720px)', ed_feedback: '"Idee vorschlagen" und "Problem melden" anzeigen', fb_idea: 'Idee vorschlagen', fb_bug: 'Problem melden',
-    pearl_white: 'Pearl White', stealth_grey: 'Stealth Grey', quicksilver: 'Quicksilver', diamond_black: 'Diamond Black', solid_black: 'Solid Black', ultra_red: 'Ultra Red', deep_blue: 'Deep Blue', marine_blue: 'Marine Blue', red_multicoat: 'Red Multi-Coat', midnight_silver: 'Midnight Silver', silver_metallic: 'Silver Metallic', glacier_blue: 'Glacier Blue', frost_blue: 'Frost Blue', coastal_blue: 'Coastal Blue', midnight_cherry: 'Midnight Cherry Red',
+    pearl_white: 'Pearl White', stealth_grey: 'Stealth Grey', quicksilver: 'Quicksilver', diamond_black: 'Diamond Black', solid_black: 'Solid Black', ultra_red: 'Ultra Red', deep_blue: 'Deep Blue', marine_blue: 'Marine Blue', red_multicoat: 'Red Multi-Coat', midnight_silver: 'Midnight Silver', silver_metallic: 'Silver Metallic', glacier_blue: 'Glacier Blue', frost_blue: 'Frost Blue', lunar_silver: 'Lunar Silver', coastal_blue: 'Coastal Blue', midnight_cherry: 'Midnight Cherry Red',
     menu_title: 'Steuerung', not_affiliated: 'Nicht mit Tesla, Inc. verbunden', off_short: 'Aus',
   },
 };

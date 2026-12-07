@@ -18,6 +18,11 @@ The MIT licence in [`LICENSE`](../LICENSE) covers the code of this project. The 
   CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Also modified: holes in
   the paint filled, inward-facing panels flipped, glass made see-through, a centre
   screen added and the mesh simplified.
+- `dist/garage-for-tesla-models-palladium.glb`: "Tesla Model S Plaid" by Lals
+  (https://sketchfab.com/3d-models/tesla-model-s-plaid-9de8855fae324e6cbbb83c9b5288c961),
+  CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Also modified: the parts (all
+  in one colour in the original) sorted into paint, glass, lights, wheels, seats and trim,
+  glass made see-through and the paint normals smoothed.
 
 All were compressed (meshopt/WebP), rotated, and had materials renamed or split
 (lights, seats); the paint and seat colours are changed at runtime.

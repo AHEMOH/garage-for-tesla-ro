@@ -116,6 +116,14 @@ export const MODELS = {
     scene: { trimName: null, regions: { door: [.22, .45, .72], frunkX: .72, trunkX: .17, doorMin: 150, hoodY: .5, frunkBox: [.76, .97, .58, 1, .15, .85] }, steer: { mat: 'interior' }, seatSplit: .41 },   // idem Juniper
     credit: { title: 'Tesla Model Y 2021', author: '763468712', url: 'https://sketchfab.com/3d-models/tesla-model-y-2021-c0a86cac582d4b33aba0fb1b1912d970', license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' },
   },
+  models_palladium: {
+    name: 'Model S (2021+)', file: 'garage-for-tesla-models-palladium.glb', paint: 'Paint', length: 5.021,
+    // Red Multi-Coat até 2023, Ultra Red e Stealth Grey desde 2023, Lunar Silver desde 2024, Frost Blue desde 2025 (códigos no manual de reparação da Tesla, 2021+ Model S)
+    colors: ['pearl_white', 'midnight_silver', 'stealth_grey', 'lunar_silver', 'solid_black', 'deep_blue', 'frost_blue', 'red_multicoat', 'ultra_red'],
+    // portas: ilhas próprias na carroçaria (medidas no modelo); capô acima de meia altura (o para-choques é maior e chega a .72)
+    scene: { trimName: null, regions: { door: [.24, .455, .69], frunkX: .72, trunkX: .17, doorMin: 150, hoodY: .5 }, steer: { mat: 'Yoke', box: [0, 1, 0, 1, 0, 1], min: 1 }, seatSplit: .41 },
+    credit: { title: 'Tesla Model S Plaid', author: 'Lals', url: 'https://sketchfab.com/3d-models/tesla-model-s-plaid-9de8855fae324e6cbbb83c9b5288c961', license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' },
+  },
 };
 export const DEFAULT_MODEL = 'model3_highland';
 
@@ -133,6 +141,7 @@ export const COLORS = {
   silver_metallic: { hex: '#b1b5b9', m: .75, r: .20, light: true },
   glacier_blue:  { hex: '#aebfcb', m: .25, r: .24, light: true },
   frost_blue:    { hex: '#8fa8bd', m: .60, r: .20, light: true },
+  lunar_silver:  { hex: '#b9bbbd', m: .70, r: .20, light: true },
   coastal_blue:  { hex: '#2f5f9a', m: .55, r: .22, vivid: true },
   deep_blue:     { hex: '#1f3b6c', m: .55, r: .22, vivid: true },
   marine_blue:   { hex: '#2b507c', m: .50, r: .22, vivid: true },
