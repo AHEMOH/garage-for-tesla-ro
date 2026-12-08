@@ -1,5 +1,5 @@
 import { SLOTS, COLORS, MODELS, DEFAULT_SHORTCUTS, HIDDEN_BY_DEFAULT, TAG_KEYS, detectEntities, findTeslaVehicle, integrationName, isTeslaMate } from './slots.js';
-import { t, SEAT_SWAP } from './i18n.js';
+import { t, SEAT_SWAP, driverFirst } from './i18n.js';
 
 class GarageForTeslaCardEditor extends HTMLElement {
   setConfig(config) { this._config = Object.assign({}, config); this._render(); }
@@ -8,7 +8,7 @@ class GarageForTeslaCardEditor extends HTMLElement {
   _schema() {
     const h = this._hass, dev = this._config.device_id || findTeslaVehicle(h);
     const found = detectEntities(h, dev);
-    const actions = Object.keys(SLOTS).filter(k => SLOTS[k].kind === 'action' && found[k] && !TAG_KEYS.includes(k));
+    const actions = driverFirst(Object.keys(SLOTS).filter(k => SLOTS[k].kind === 'action' && found[k] && !TAG_KEYS.includes(k)), this._config.drive_side === 'rhd');
     const sc = this._config.shortcuts || DEFAULT_SHORTCUTS;
     const rhd = this._config.drive_side === 'rhd';
     const opt = k => ({ value: k, label: t(h, rhd && SEAT_SWAP[k] || k) });

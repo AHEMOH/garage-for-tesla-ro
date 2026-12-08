@@ -76,6 +76,12 @@ const STR = {
 
 // volante à direita (drive_side: rhd): o banco da frente esquerdo passa a ser o do passageiro e o direito o do condutor
 export const SEAT_SWAP = { seat_fl: 'seat_fr', seat_fr: 'seat_fl' };
+// e o banco do condutor aparece sempre primeiro nas listas (pedido do Diogo, 08/12/2026)
+export function driverFirst(keys, rhd) {
+  const a = keys.indexOf('seat_fl'), b = keys.indexOf('seat_fr');
+  if (!rhd || a < 0 || b < 0) return keys;
+  const k = keys.slice(); k[a] = 'seat_fr'; k[b] = 'seat_fl'; return k;
+}
 
 export function lang(hass) {
   const l = ((hass && (hass.locale && hass.locale.language || hass.language)) || 'en').toLowerCase();

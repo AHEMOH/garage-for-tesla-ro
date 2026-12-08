@@ -1,11 +1,11 @@
 import { CSS } from './styles.js';
 import { SLOTS, SECTIONS, DEFAULT_SHORTCUTS, HIDDEN_BY_DEFAULT, TAG_KEYS, COLORS, MODELS, DEFAULT_MODEL, detectEntities, findTeslaVehicle, integrationName } from './slots.js';
-import { t, lang, SEAT_SWAP } from './i18n.js';
+import { t, lang, SEAT_SWAP, driverFirst } from './i18n.js';
 import './editor.js';
 import { CarScene } from './scene.js';
 import { REPO, client, feedbackUrl } from './feedback.js';
 
-export const VERSION = '1.7.0';
+export const VERSION = '1.8.0';
 const modelInfo = key => MODELS[key] || MODELS[DEFAULT_MODEL];
 const modelUrl = m => new URL('./' + m.file, import.meta.url).href;
 const BAD = new Set(['unavailable', 'unknown', '', null, undefined]);
@@ -430,7 +430,7 @@ class GarageForTeslaCard extends HTMLElement {
   _menuKeys() {
     const c = this._config, sc = this._shortcutKeys();
     const base = Array.isArray(c.menu) ? c.menu.filter(k => SLOTS[k] && this._ent(k)) : Object.keys(SLOTS).filter(k => SLOTS[k].kind === 'action' && this._ent(k) && !this._hiddenByDefault(k));
-    return base.filter(k => !TAG_KEYS.includes(k) && (k === 'climate' || !sc.includes(k)));
+    return driverFirst(base.filter(k => !TAG_KEYS.includes(k) && (k === 'climate' || !sc.includes(k))), this._rhd());
   }
   _buildMenu() {
     const menu = this.$.menu; this._rows = [];

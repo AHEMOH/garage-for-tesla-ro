@@ -91,6 +91,8 @@ export const MODELS = {
   model3_highland: {
     name: 'Model 3 (2024+)', file: 'garage-for-tesla-model3-highland.glb', paint: 'Paint', length: 4.72,
     colors: ['pearl_white', 'stealth_grey', 'quicksilver', 'diamond_black', 'solid_black', 'ultra_red', 'deep_blue', 'marine_blue'],
+    // portas do lado direito: as duas tocam-se no pilar e ficam na mesma ilha; doorSplit 'mesh' separa-as pela peça de cada uma (sem dentes). Eixos fixos como antes (.81/.2)
+    scene: { regions: { door: [.23, .452, .70], frunkX: .72, trunkX: .17, doorMin: 500, hoodY: .4, front: .81, rear: .2, doorSplit: 'mesh' } },
     credit: { title: '2024 Tesla Model 3', author: 'RBLXSupercars', url: 'https://sketchfab.com/3d-models/2024-tesla-model-3-fd22be415215453693d67e33aa7812d0', license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' },
   },
   model3_classic: {
@@ -121,7 +123,7 @@ export const MODELS = {
     // Red Multi-Coat até 2023, Ultra Red e Stealth Grey desde 2023, Lunar Silver desde 2024, Frost Blue desde 2025 (códigos no manual de reparação da Tesla, 2021+ Model S)
     colors: ['pearl_white', 'midnight_silver', 'stealth_grey', 'lunar_silver', 'solid_black', 'deep_blue', 'frost_blue', 'red_multicoat', 'ultra_red'],
     // portas: ilhas próprias na carroçaria (medidas no modelo); capô acima de meia altura (o para-choques é maior e chega a .72)
-    scene: { trimName: null, regions: { door: [.24, .455, .69], frunkX: .72, trunkX: .17, doorMin: 150, hoodY: .5 }, steer: { mat: 'Yoke', box: [0, 1, 0, 1, 0, 1], min: 1 }, seatSplit: .41 },
+    scene: { trimName: null, regions: { door: [.24, .455, .69], frunkX: .72, trunkX: .17, doorMin: 150, hoodY: .5, doorSplit: 'mesh' }, steer: { mat: 'Yoke', box: [0, 1, 0, 1, 0, 1], min: 1 }, seatSplit: .41 },
     credit: { title: 'Tesla Model S Plaid', author: 'Lals', url: 'https://sketchfab.com/3d-models/tesla-model-s-plaid-9de8855fae324e6cbbb83c9b5288c961', license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' },
   },
 };

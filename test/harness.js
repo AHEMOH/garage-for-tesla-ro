@@ -275,7 +275,7 @@ function push() {
 }
 extra = await glbFor(MODEL);
 const tmCfg = () => INTEG === 'fleet_tm' ? { teslamate_device_id: TM } : {};
-card.setConfig({ car_model: MODEL, color: q.get('color') || 'pearl_white', interior: q.get('int') || 'white', theme: q.get('theme') || 'auto', ...extra, ...(q.get('wc') ? { charger: q.get('wc') } : {}), ...tmCfg(), ...(q.get('fb') === '0' ? { feedback: false } : {}), ...(q.get('nocar') ? { device_id: 'none' } : {}), ...(q.get('h') ? { height: q.get('h') } : {}) });
+card.setConfig({ car_model: MODEL, color: q.get('color') || 'pearl_white', interior: q.get('int') || 'white', theme: q.get('theme') || 'auto', ...extra, ...(q.get('wc') ? { charger: q.get('wc') } : {}), ...tmCfg(), ...(q.get('fb') === '0' ? { feedback: false } : {}), ...(q.get('nocar') ? { device_id: 'none' } : {}), ...(q.get('h') ? { height: q.get('h') } : {}), ...(q.get('ds') ? { drive_side: q.get('ds') } : {}) });
 push();
 document.getElementById('app').appendChild(card);
 window.__card = card;
@@ -297,7 +297,7 @@ function showEditor() {
     edPanel.innerHTML = '<h3></h3>'; edPanel.appendChild(edEl);
   }
   edPanel.querySelector('h3').textContent = isPT() ? 'Editor do cartão' : isDE() ? 'Karten-Editor' : 'Card editor';
-  const base = { car_model: card._config.car_model, color: card._config.color, interior: card._config.interior || 'white', theme: card._config.theme, ...(card._config.charger ? { charger: card._config.charger } : {}), ...tmCfg() };
+  const base = { car_model: card._config.car_model, color: card._config.color, interior: card._config.interior || 'white', theme: card._config.theme, ...(card._config.drive_side ? { drive_side: card._config.drive_side } : {}), ...(card._config.charger ? { charger: card._config.charger } : {}), ...tmCfg() };
   edEl.hass = hass; edEl.setConfig(base);
 }
 if (q.get('ed')) { edPanel.style.display = ''; showEditor(); }
@@ -324,7 +324,7 @@ if (demo) {
     const b = document.createElement('button'); b.textContent = isPT() ? 'Fechar' : 'Close'; b.style.cssText = `width:100%;height:44px;border:0;border-radius:10px;font:600 15px inherit;font-family:inherit;background:${C.fg};color:${C.bg};cursor:pointer`; b.onclick = () => o.remove(); p.appendChild(b);
     o.appendChild(p); document.body.appendChild(o);
   });
-  const C = { model: MODEL, theme: 'dark', color: 'pearl_white', interior: 'white', chg: 'off', wc: 'plugged', mobile: false };
+  const C = { model: MODEL, theme: 'dark', color: 'pearl_white', interior: 'white', ds: q.get('ds') || 'lhd', chg: 'off', wc: 'plugged', mobile: false };
   // textos da barra nos dois idiomas (em inglês, as mesmas palavras do cartão: colour, tyre)
   const BAR = {
     pt: { lang: 'Idioma', units: 'Unidades', metric: 'Métricas (km)', imperial: 'Imperiais (milhas)', model: 'Modelo', theme: 'Tema', dark: 'Escuro', light: 'Claro', color: 'Cor', int: 'Interior', white: 'Branco', black: 'Preto',
@@ -351,6 +351,7 @@ if (demo) {
     <label>${L.theme} <select id="dTheme"><option value="dark">${L.dark}</option><option value="light">${L.light}</option></select></label>
     <label>${L.color} <select id="dColor">${colOpts()}</select></label>
     <label>${L.int} <select id="dInt"><option value="white">${L.white}</option><option value="black">${L.black}</option></select></label>
+    <label>${t(hass, 'ed_drive_side')} <select id="dDs"><option value="lhd">${t(hass, 'ds_lhd')}</option><option value="rhd">${t(hass, 'ds_rhd')}</option></select></label>
     <label>${L.chg} <select id="dChg"><option value="off">${L.off}</option><option value="wc">${L.wc}</option><option value="stopped">${L.stopped}</option><option value="sc">${L.sc}</option></select></label>
     <label>${L.wcl} <select id="dWc"><option value="plugged">${L.plugged}</option><option value="always">${L.always}</option><option value="off">${L.never}</option></select></label>
     <label><input type="checkbox" id="dTw"> ${L.tw}</label>
@@ -361,14 +362,14 @@ if (demo) {
     <label><input type="checkbox" id="dEd"> ${L.ed}</label>`;
     // repõe o que estava escolhido
     const $ = id => demo.querySelector('#' + id);
-    $('dLang').value = isPT() ? 'pt-PT' : isDE() ? 'de' : 'en'; $('dUnits').value = IMP ? 'imperial' : 'metric';$('dModel').value = C.model; $('dTheme').value = C.theme; $('dInt').value = C.interior;
+    $('dLang').value = isPT() ? 'pt-PT' : isDE() ? 'de' : 'en'; $('dUnits').value = IMP ? 'imperial' : 'metric';$('dModel').value = C.model; $('dTheme').value = C.theme; $('dInt').value = C.interior; $('dDs').value = C.ds;
     $('dChg').value = C.chg; $('dWc').value = C.wc; $('dIntg').value = INTEG;
     $('dTw').checked = !!C.tw; $('dDoor').checked = !!C.door; $('dUnl').checked = !!C.unl; $('dMob').checked = !!C.mobile; $('dEd').checked = !!C.ed;
   };
   bar();
   const app = document.getElementById('app');
   const apply = () => {
-    card.setConfig({ car_model: C.model, color: C.color, interior: C.interior, theme: C.theme, charger: C.wc, ...extra, ...tmCfg() });
+    card.setConfig({ car_model: C.model, color: C.color, interior: C.interior, theme: C.theme, drive_side: C.ds, charger: C.wc, ...extra, ...tmCfg() });
     const plugged = C.chg !== 'off', charging = C.chg === 'wc' || C.chg === 'sc'; FAST = C.chg === 'sc';
     const chg = charging ? 'charging' : plugged ? 'stopped' : 'disconnected';
     const put = (id, st) => { if (states[id]) states[id] = { ...states[id], state: st }; };
@@ -410,6 +411,7 @@ if (demo) {
       case 'dTheme': C.theme = v; break;
       case 'dColor': C.color = v; break;
       case 'dInt': C.interior = v; break;
+      case 'dDs': C.ds = v; break;   // volante à esquerda/direita (PR #5)
       case 'dChg': C.chg = v; break;
       case 'dWc': C.wc = v; break;
       case 'dTw': C.tw = v; break;
