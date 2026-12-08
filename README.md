@@ -84,6 +84,7 @@ car_model: model3_highland           # model3_highland, model3_classic, modely_j
 color: pearl_white                   # only colours that exist for the chosen model (see below)
 interior: white                      # white or black
 theme: auto                          # auto (follow HA), light, dark
+drive_side: lhd                      # lhd or rhd (right-hand drive: driver's seat and doors on the right)
 charger: plugged                     # plugged (only while plugged in), always (Wall Connector also when unplugged), off
 shortcuts: [flash, honk, climate, windows, frunk]
 menu: [lock, sentry, climate, defrost, seat_fl, seat_fr, charge, charge_port, charge_limit, frunk, trunk, windows, flash, honk]

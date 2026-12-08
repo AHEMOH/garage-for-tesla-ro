@@ -16,6 +16,7 @@ const STR = {
     s_off: 'Off', s_low: 'Low', s_med: 'Medium', s_high: 'High', amps: 'A',
     ed_device: 'Car', ed_car_model: '3D model', ed_interior: 'Interior', int_white: 'White', int_black: 'Black', ed_name: 'Name (optional)', ed_color: 'Paint colour', ed_theme: 'Theme', ed_shortcuts: 'Shortcuts (bottom row)', ed_menu: 'Controls in the menu',
     ed_teslamate: 'TeslaMate data (optional)', ed_teslamate_help: 'Battery, charging, doors and tyres come from TeslaMate, which updates more often. The buttons still use the car above.', ed_auto_car: 'Found automatically', ed_readonly: 'read only, no buttons',
+    ed_drive_side: 'Steering wheel', ds_lhd: 'Left-hand drive', ds_rhd: 'Right-hand drive', ed_drive_side_help: 'Right-hand drive (UK, Australia, Japan…) puts the driver\'s seat and doors on the right.',
     ed_charger: 'Charger next to the car', wc_plugged: 'Only while plugged in', wc_always: 'Always', wc_off: 'Never',
     ed_charger_help: 'Wall Connector when charging at a normal (AC) charger, Supercharger when fast charging. "Always" also shows the Wall Connector, with the cable coiled, when the car is unplugged.',
     ed_auto: 'Follow Home Assistant', ed_light: 'Light', ed_dark: 'Dark', ed_height: 'Height (optional, e.g. 720px)', ed_feedback: 'Show "Suggest an idea" and "Report a problem"', fb_idea: 'Suggest an idea', fb_bug: 'Report a problem',
@@ -39,6 +40,7 @@ const STR = {
     s_off: 'Desligado', s_low: 'Baixo', s_med: 'Médio', s_high: 'Alto', amps: 'A',
     ed_device: 'Carro', ed_car_model: 'Modelo 3D', ed_interior: 'Interior', int_white: 'Branco', int_black: 'Preto', ed_name: 'Nome (opcional)', ed_color: 'Cor da pintura', ed_theme: 'Tema', ed_shortcuts: 'Atalhos (fila de baixo)', ed_menu: 'Controlos no menu',
     ed_teslamate: 'Dados do TeslaMate (opcional)', ed_teslamate_help: 'A bateria, a carga, as portas e os pneus passam a vir do TeslaMate, que atualiza mais vezes. Os botões continuam a usar o carro acima.', ed_auto_car: 'Encontrado sozinho', ed_readonly: 'só leitura, sem botões',
+    ed_drive_side: 'Volante', ds_lhd: 'À esquerda', ds_rhd: 'À direita', ed_drive_side_help: 'Com o volante à direita (Reino Unido, Austrália, Japão…), o banco e as portas do condutor ficam do lado direito.',
     ed_charger: 'Carregador ao lado do carro', wc_plugged: 'Só com o cabo ligado', wc_always: 'Sempre', wc_off: 'Nunca',
     ed_charger_help: 'Wall Connector nas cargas normais e Supercharger nas cargas rápidas. "Sempre" mostra também o Wall Connector, com o cabo enrolado, quando o carro não está ligado.',
     ed_auto: 'Igual ao Home Assistant', ed_light: 'Claro', ed_dark: 'Escuro', ed_height: 'Altura (opcional, ex.: 720px)', ed_feedback: 'Mostrar "Dar sugestão" e "Reportar problema"', fb_idea: 'Dar sugestão', fb_bug: 'Reportar problema',
@@ -63,6 +65,7 @@ const STR = {
     s_off: 'Aus', s_low: 'Niedrig', s_med: 'Mittel', s_high: 'Hoch', amps: 'A',
     ed_device: 'Auto', ed_car_model: '3D-Modell', ed_interior: 'Innenraum', int_white: 'Weiß', int_black: 'Schwarz', ed_name: 'Name (optional)', ed_color: 'Lackfarbe', ed_theme: 'Design', ed_shortcuts: 'Schnelltasten (untere Reihe)', ed_menu: 'Steuerung im Menü',
     ed_teslamate: 'TeslaMate-Daten (optional)', ed_teslamate_help: 'Akku, Laden, Türen und Reifen kommen dann von TeslaMate, das häufiger aktualisiert. Die Schaltflächen nutzen weiterhin das Auto oben.', ed_auto_car: 'Automatisch gefunden', ed_readonly: 'nur Anzeige, keine Schaltflächen',
+    ed_drive_side: 'Lenkrad', ds_lhd: 'Linkslenker', ds_rhd: 'Rechtslenker', ed_drive_side_help: 'Bei Rechtslenkern (Großbritannien, Australien, Japan…) sind Fahrersitz und Fahrertüren rechts.',
     ed_charger: 'Ladestation neben dem Auto', wc_plugged: 'Nur wenn eingesteckt', wc_always: 'Immer', wc_off: 'Nie',
     ed_charger_help: 'Wall Connector beim Laden an einer normalen (AC-)Ladestation, Supercharger beim Schnellladen. "Immer" zeigt den Wall Connector auch, wenn das Auto nicht eingesteckt ist, mit aufgerolltem Kabel.',
     ed_auto: 'Wie Home Assistant', ed_light: 'Hell', ed_dark: 'Dunkel', ed_height: 'Höhe (optional, z. B. 720px)', ed_feedback: '"Idee vorschlagen" und "Problem melden" anzeigen', fb_idea: 'Idee vorschlagen', fb_bug: 'Problem melden',
@@ -70,6 +73,9 @@ const STR = {
     menu_title: 'Steuerung', not_affiliated: 'Nicht mit Tesla, Inc. verbunden', off_short: 'Aus',
   },
 };
+
+// volante à direita (drive_side: rhd): o banco da frente esquerdo passa a ser o do passageiro e o direito o do condutor
+export const SEAT_SWAP = { seat_fl: 'seat_fr', seat_fr: 'seat_fl' };
 
 export function lang(hass) {
   const l = ((hass && (hass.locale && hass.locale.language || hass.language)) || 'en').toLowerCase();

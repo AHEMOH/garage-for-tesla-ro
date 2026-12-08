@@ -1,6 +1,6 @@
 import { CSS } from './styles.js';
 import { SLOTS, SECTIONS, DEFAULT_SHORTCUTS, HIDDEN_BY_DEFAULT, TAG_KEYS, COLORS, MODELS, DEFAULT_MODEL, detectEntities, findTeslaVehicle, integrationName } from './slots.js';
-import { t, lang } from './i18n.js';
+import { t, lang, SEAT_SWAP } from './i18n.js';
 import './editor.js';
 import { CarScene } from './scene.js';
 import { REPO, client, feedbackUrl } from './feedback.js';
@@ -168,7 +168,9 @@ class GarageForTeslaCard extends HTMLElement {
   _unit(key) { const s = this._st(key); return (s && s.attributes.unit_of_measurement) || ''; }
   _fmt(n, d = 0) { try { return new Intl.NumberFormat(this._hass.locale && this._hass.locale.language || 'en', { minimumFractionDigits: d, maximumFractionDigits: d }).format(n); } catch (e) { return n.toFixed(d); } }
   _fs(stateObj) { try { return this._hass.formatEntityState ? this._hass.formatEntityState(stateObj) : stateObj.state; } catch (e) { return stateObj.state; } }
-  _t(k) { return t(this._hass, k); }
+  // volante à direita (RHD): as entidades dos bancos são físicas (esquerdo/direito), mas o condutor vai à direita, por isso só os nomes trocam
+  _rhd() { return this._config && this._config.drive_side === 'rhd'; }
+  _t(k) { return t(this._hass, this._rhd() && SEAT_SWAP[k] || k); }
   _dark() {
     const th = this._config.theme;
     if (th === 'dark') return true; if (th === 'light') return false;
@@ -225,7 +227,10 @@ class GarageForTeslaCard extends HTMLElement {
     const steerHeat = !!((sh && sh.state === 'on') || (sl && lvl('steering_level') > 0));
     this._scene.setCarState({ sentry: !!(se && se.state === 'on'), charging, plugged: !!plugged, climate: !!(cl && cl.state !== 'off'), tpmsWarn: { fl: w('fl'), fr: w('fr'), rl: w('rl'), rr: w('rr') },
       seatHeat: { fl: lvl('seat_fl'), fr: lvl('seat_fr'), rl: lvl('seat_rl'), rr: lvl('seat_rr') }, seatCool: { fl: cool('seat_fl'), fr: cool('seat_fr') }, steerHeat,
-      open: { port: op('charge_port'), frunk: op('frunk'), trunk: op('trunk'), df: op('door_df'), dr: op('door_dr'), pf: op('door_pf'), pr: op('door_pr') } });
+      // df/dr/pf/pr da Tesla são do condutor/passageiro; a cena pinta df/dr à esquerda e pf/pr à direita, por isso em RHD trocam
+      open: Object.assign({ port: op('charge_port'), frunk: op('frunk'), trunk: op('trunk') }, this._rhd()
+        ? { df: op('door_pf'), dr: op('door_pr'), pf: op('door_df'), pr: op('door_dr') }
+        : { df: op('door_df'), dr: op('door_dr'), pf: op('door_pf'), pr: op('door_pr') }) });
     // energia adicionada, escrita no chão: a carregar e enquanto o cabo estiver ligado (pedido do Diogo, 24/11/2026)
     const ea = this._num('energy_added');
     this._scene.setFloorText && this._scene.setFloorText(plugged && ea != null ? '+' + this._fmt(ea, 1) + ' ' + (this._unit('energy_added') || 'kWh') : '');

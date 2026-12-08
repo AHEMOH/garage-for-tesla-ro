@@ -1,5 +1,5 @@
 import { SLOTS, COLORS, MODELS, DEFAULT_SHORTCUTS, HIDDEN_BY_DEFAULT, TAG_KEYS, detectEntities, findTeslaVehicle, integrationName, isTeslaMate } from './slots.js';
-import { t } from './i18n.js';
+import { t, SEAT_SWAP } from './i18n.js';
 
 class GarageForTeslaCardEditor extends HTMLElement {
   setConfig(config) { this._config = Object.assign({}, config); this._render(); }
@@ -10,7 +10,8 @@ class GarageForTeslaCardEditor extends HTMLElement {
     const found = detectEntities(h, dev);
     const actions = Object.keys(SLOTS).filter(k => SLOTS[k].kind === 'action' && found[k] && !TAG_KEYS.includes(k));
     const sc = this._config.shortcuts || DEFAULT_SHORTCUTS;
-    const opt = k => ({ value: k, label: t(h, k) });
+    const rhd = this._config.drive_side === 'rhd';
+    const opt = k => ({ value: k, label: t(h, rhd && SEAT_SWAP[k] || k) });
     return [
       { name: 'device_id', selector: { device: { filter: { manufacturer: 'Tesla' } } } },
       // só aparece quando há um carro do TeslaMate no HA e o carro escolhido não é ele
@@ -22,6 +23,7 @@ class GarageForTeslaCardEditor extends HTMLElement {
         { name: 'interior', selector: { select: { mode: 'dropdown', options: [{ value: 'white', label: t(h, 'int_white') }, { value: 'black', label: t(h, 'int_black') }] } } },
         { name: 'theme', selector: { select: { mode: 'dropdown', options: [{ value: 'auto', label: t(h, 'ed_auto') }, { value: 'light', label: t(h, 'ed_light') }, { value: 'dark', label: t(h, 'ed_dark') }] } } },
       ] },
+      { name: 'drive_side', selector: { select: { mode: 'dropdown', options: ['lhd', 'rhd'].map(k => ({ value: k, label: t(h, 'ds_' + k) })) } } },
       { name: 'charger', selector: { select: { mode: 'dropdown', options: ['plugged', 'always', 'off'].map(k => ({ value: k, label: t(h, 'wc_' + k) })) } } },
       { name: 'shortcuts', selector: { select: { multiple: true, mode: 'list', options: actions.map(opt) } } },
       { name: 'menu', selector: { select: { multiple: true, mode: 'list', options: actions.filter(k => k === 'climate' || !sc.includes(k)).map(opt) } } },
@@ -41,6 +43,7 @@ class GarageForTeslaCardEditor extends HTMLElement {
     }
     if (s.name === 'teslamate_device_id') return t(h, 'ed_teslamate_help');
     if (s.name === 'charger') return t(h, 'ed_charger_help');
+    if (s.name === 'drive_side') return t(h, 'ed_drive_side_help');
     return '';
   }
 
@@ -59,7 +62,7 @@ class GarageForTeslaCardEditor extends HTMLElement {
       this.appendChild(this._form);
     }
     const h = this._hass, dev = this._config.device_id || findTeslaVehicle(h), found = detectEntities(h, dev);
-    const data = Object.assign({ car_model: 'model3_highland', color: 'pearl_white', interior: 'white', theme: 'auto', charger: 'plugged', feedback: true }, this._config);
+    const data = Object.assign({ car_model: 'model3_highland', color: 'pearl_white', interior: 'white', theme: 'auto', drive_side: 'lhd', charger: 'plugged', feedback: true }, this._config);
     if (!data.shortcuts) data.shortcuts = DEFAULT_SHORTCUTS.filter(k => found[k]);
     if (data.menu) data.menu = data.menu.filter(k => !TAG_KEYS.includes(k) && (k === 'climate' || !data.shortcuts.includes(k)));
     if (!data.menu) data.menu = Object.keys(SLOTS).filter(k => SLOTS[k].kind === 'action' && found[k] && !(HIDDEN_BY_DEFAULT.includes(k) && !(k === 'steering_level' && !found.steering_heat)) && !TAG_KEYS.includes(k) && (k === 'climate' || !data.shortcuts.includes(k)));
