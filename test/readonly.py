@@ -73,7 +73,7 @@ LOOK = """() => {
     pills: [...sr.querySelectorAll('.info .pl')].map(p => p.dataset.k + '=' + p.textContent + (p.classList.contains('hl') ? '!' : '')),
     trip: (sr.querySelector('.isec-drive [data-k=trip]') || {}).textContent || '', chg: !!sr.querySelector('.isec-charging .card.chg'),
     text: sr.querySelector('.info').textContent + ' ' + vls.textContent,
-    cut: [...sr.querySelectorAll('.isum span, .pl span, .tile b, .tile .pk, .kpi .n, .kpi small, .cs, .cx span, .ft span span, .card .hd em, .vl > span')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent),
+    cut: [...sr.querySelectorAll('.isum span, .pl span, .tile b, .kpi .n, .kpi small, .cs, .cx span, .ft span span, .card .hd em, .vl > span')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent),
     pillsOut: [...sr.querySelectorAll('.tag:not(.hide) .pill')].map(e => e.getBoundingClientRect()).filter(b => b.top < 0 || b.left < 0 || b.right > r.clientWidth).length,
     camOff: (S => +S.camera.position.distanceTo(S.HOME.target.clone().addScaledVector(S.HOME.dir, S._homeDist())).toFixed(3))(c._scene),
     ui: +r.style.getPropertyValue('--ui'), tagsShown: getComputedStyle(sr.querySelector('.tags')).display === 'none' ? [] : [...sr.querySelectorAll('.tag:not(.hide) b')].map(b => b.textContent),
@@ -157,6 +157,9 @@ async def main(out):
         check('charging card: cable, battery heater (off) and the limit under the battery bar', v['ft'] == {'cable': 'Nicht eingesteckt', 'heater': 'Batterieheizung aus', 'limit': 'Limit 100 %'}, v['ft'])
         dr = v['kp'].get('drive', {})
         check('driving card: today 51 km, 17,7 kWh/100 km (normal), 0,6 kWh used while parked (from the range), the last trip from the integration', dr.get('today') == '51km|heute gefahren' and dr.get('cons') == '17,7kWh/100 km|Verbrauch · normal' and re.fullmatch(r'−0,6kWh\|im Stand seit ' + T, dr.get('idle', '')) is not None and v['trip'] == 'Letzte Fahrt 51 km · 50 min', (dr, v['trip']))
+        av = await pg.evaluate("() => { const b = window.__card.shadowRoot.querySelector('.isec-drive .scale b.avg'); return b ? [b.textContent, parseFloat(b.style.left)] : null; }")
+        # the test history starts 40 hours ago: yesterday 28 km, today 51 km; the average over both, on the scale
+        check('the average of the days the history reaches back (here 2) as a line on the scale, with its value', av is not None and re.fullmatch(r'Ø 2 Tage 1[67],\d', av[0]) is not None and 0 < av[1] < 100, av)
         check('the car\'s state under the header: online and as of when, odometer, software up to date', list(v['vl']) == ['status', 'odo', 'software'] and re.fullmatch(r'Online · Stand ' + T, v['vl']['status']) is not None and v['vl']['odo'] == '1.269 km' and v['vl']['software'] == 'Software 2026.38.200 · aktuell', v['vl'])
         check('nothing cut off', not v['cut'], v['cut'])
         check('every tag inside the card', v['pillsOut'] == 0, v['pillsOut'])
@@ -208,8 +211,8 @@ async def main(out):
         check('each of the two versions links to its own release notes', [l[1] for l in links] == [NOTES % '2026.38.200', NOTES % '2026.44.1'], links)
         check('person in the car: a pill under the shield', v['pills'] == ['person=Person im Auto!'], v['pills'])
         check('sentry mode on: its tile is red', [(x['sub'], x['tone']) for x in v['tiles'] if x['k'] == 'sentry'] == [('An', 'alarm')], v['tiles'])
-        pk = await pg.evaluate("() => [...window.__card.shadowRoot.querySelectorAll('.info .tile .pk')].map(e => e.closest('.tile').dataset.k + '=' + e.textContent)")
-        check('sentry mode on since the end of the drive: its tile says what the car used while parked, and for how long', pk == ['sentry=im Stand 0,6 kWh · 70 min'], pk)
+        pk = await pg.evaluate("() => window.__card.shadowRoot.querySelectorAll('.info .tile .pk, .info [data-k=parked]').length")
+        check('no energy per consumer in the tiles: the car does not report it, only the total in the drive card', pk == 0, pk)
         await shot(pg, 'ro_800x640_asleep'); await pg.close()
 
         print('5. No statistics / recorder refuses')
@@ -620,7 +623,7 @@ async def main(out):
     # morning: 34 km on 40 km of rated range (450 km = 60 kWh) = 5.33 kWh = 15.7 kWh/100 km; with the night it was 23.5
     check('consumption: a night of sleep between two odometer records is not counted as driving', isinstance(got, dict) and got['km'] == 34 and 15 <= got['per100'] <= 16.5 and got['trip'] == 34 and got['min'] == 40, got)
     # parked after a drive: the range keeps sinking a little with every poll and the battery level jumps in whole percent;
-    # the consumption of the drive must stay as it was, and the energy lost while parked goes to Sentry Mode, which was on
+    # the consumption of the drive must stay as it was, and the energy lost while parked is one total
     JS2 = r"""
       const { computeTrips } = await import(process.argv[1]);
       const P = 600e3, d = new Date(); d.setHours(8, 40, 0, 0); const end = +d, s = (t, v) => ({ s: String(v), lu: t / 1000 });
@@ -629,16 +632,15 @@ async def main(out):
       const put = (t, r) => { range.push(s(t, r.toFixed(5))); batt.push(s(t, Math.round(r / 4.5))); };
       for (let k = 6; k >= 0; k--) put(end - k * P, 250 + k * 50 / 6);          // the drive: 300 → 250 km of range
       for (let k = 1; k <= 36; k++) put(end + k * P, 250 - k * 0.3);             // six hours parked, 0.3 km a poll
-      const sentry = [s(end - 6 * P, 'off'), s(end, 'on')];
-      const at = now => computeTrips({ odo, range: range.filter(x => x.lu * 1000 <= now), battery: batt.filter(x => x.lu * 1000 <= now), charging: [s(end - 9 * P, 'disconnected')], sentry }, now, 60);
+      const at = now => computeTrips({ odo, range: range.filter(x => x.lu * 1000 <= now), battery: batt.filter(x => x.lu * 1000 <= now), charging: [s(end - 9 * P, 'disconnected')] }, now, 60);
       const a = at(end + 2 * P), b = at(end + 36 * P);
-      console.log(JSON.stringify({ a: +(a.todayKwh / a.todayKm * 100).toFixed(2), b: +(b.todayKwh / b.todayKm * 100).toFixed(2), kwh: +b.idle.kwh.toFixed(2), sentry: +b.idle.on.sentry.kwh.toFixed(2), h: +(b.idle.on.sentry.ms / 3600e3).toFixed(1) }));
+      console.log(JSON.stringify({ a: +(a.todayKwh / a.todayKm * 100).toFixed(2), b: +(b.todayKwh / b.todayKm * 100).toFixed(2), kwh: +b.idle.kwh.toFixed(2) }));
     """
     r = subprocess.run(['node', '--input-type=module', '-e', JS2, pathlib.Path(src, 'trips.js').resolve().as_uri()], capture_output=True, text=True)
     got = json.loads(r.stdout or 'null') if r.returncode == 0 else r.stderr[-300:]
-    # 10.8 km of range ≈ 1.4 kWh while parked (450 km = 60 kWh), all of it with Sentry Mode on, for six hours
+    # 10.8 km of range ≈ 1.4 kWh while parked (450 km = 60 kWh)
     check('consumption of a past drive stays the same while the car stands (it changed with every poll before)', isinstance(got, dict) and got['a'] == got['b'], got)
-    check('energy lost while parked from the range (≈ 1.4 kWh), all of it while Sentry Mode was on, six hours', isinstance(got, dict) and 1.3 <= got['kwh'] <= 1.55 and got['sentry'] == got['kwh'] and got['h'] == 6.0, got)
+    check('energy lost while parked from the range (≈ 1.4 kWh)', isinstance(got, dict) and 1.3 <= got['kwh'] <= 1.55, got)
     card = text['card.js']
     check('update_entity only in card.js, in the read-only guard of _call and in _refresh', [f for f, t in text.items() if 'update_entity' in t] == ['card.js'] and card.count("'update_entity'") == 2 and "if (this._readonly() && !refresh) return false;" in card, card.count("'update_entity'"))
     check('the refresh only for integrations whose poll cannot wake the car (Tesla Fleet, Tessie)', "const REFRESH_PLATFORMS = ['tesla_fleet', 'tessie'];" in card)

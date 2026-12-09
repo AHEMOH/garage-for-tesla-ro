@@ -6,7 +6,7 @@
 // Consumption is an estimate: the drop of the rated range while the odometer moved, turned into kWh with the size of the
 // battery (option battery_kwh). Rated range and kWh are proportional, so this needs no consumption figure from the car.
 const EVERY = 10 * 60000;
-const HOURS = 7 * 24;   // a week: enough for the drives of today and for a car that stood for days
+const HOURS = 30 * 24;   // up to 30 days: the average consumption; Home Assistant keeps 10 days of history by default, so mostly it is 10
 const EPS = 2000;   // values written by the same poll of the integration carry (almost) the same time
 
 const num = v => { const n = parseFloat(v); return isFinite(n) ? n : null; };
@@ -26,7 +26,6 @@ const CHARGING = /^(charging|starting|on)$/i;
 // The figures, from the series of one window. cap: usable battery in kWh. Exported for the tests.
 export function computeTrips(h, now, cap) {
   const O = series(h.odo), R = series(h.range), B = series(h.battery), C = series(h.charging, false);
-  const ON = { sentry: series(h.sentry, false), climate: series(h.climate, false), cop: series(h.cop, false) };   // what draws power while parked
   if (O.length < 1) return null;
   const d = new Date(now), day0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const bNow = B.length ? B[B.length - 1].v : null;
@@ -64,6 +63,9 @@ export function computeTrips(h, now, cap) {
   const sum = parts => parts.reduce((a, iv) => { const e = used(iv.t0, iv.t1); if (e != null) { a.kwh += e; a.km += iv.km; } return a; }, { kwh: 0, km: 0 });
   const today = trips.flatMap(tr => tr.parts).filter(iv => iv.t1 >= day0), ct = sum(today);
   const out = { todayKm: today.reduce((a, iv) => a + iv.km, 0), todayKwh: ct.km > 0 ? ct.kwh : null, consKm: ct.km, trip: null, idle: null };
+  // the average over everything in the window (as far back as Home Assistant keeps the history): days = how far that is
+  const ca = sum(trips.flatMap(tr => tr.parts)), first = Math.min(O[0].t, R.length ? R[0].t : Infinity);
+  if (ca.km > 0) out.avg = { km: ca.km, kwh: ca.kwh, days: Math.max(1, Math.min(30, Math.round((now - first) / 864e5))) };
   const last = trips[trips.length - 1];
   if (last) { const cl = sum(last.parts); out.trip = { km: last.km, min: Math.round((last.t1 - last.t0) / 60000), kwh: cl.km > 0 ? cl.kwh : null, consKm: cl.km, end: last.t1 }; }
   // parked since: the end of the last trip, or of the last charge after it
@@ -74,46 +76,33 @@ export function computeTrips(h, now, cap) {
   if (b0 != null && b1 != null && now - since >= 3600000 && since < now) out.idle = { pct: Math.max(0, b0 - b1), since, clip, ...parked(since, now) };
   return out;
 
-  // Parked since then: the energy the car lost (from the range, so finer than whole percent), and how much of it went while
-  // Sentry Mode, the climate or the overheat protection (cooling) was on. Each piece between two polls counts for what
-  // was on at its start; a car that sleeps sends nothing in between and has nothing on. "While on" includes what the
-  // awake car itself needs: without Sentry Mode it would have gone to sleep.
+  // Parked since then: the energy the car lost, from the range (finer than whole percent). All of it in one figure: the car
+  // reports no consumption per consumer, so what Sentry Mode, the climate or the car being awake took cannot be told apart.
   function parked(t0, t1) {
-    const full = R.length ? fullAt(t0) : null; if (full == null) return { kwh: null, on: {} };
-    const pts = [{ t: t0, v: at(R, t0) }, ...R.filter(x => x.t > t0 + EPS && x.t <= t1)];
-    if (pts[0].v == null) return { kwh: null, on: {} };
-    const isOn = { sentry: v => v === 'on', climate: v => !/^(off|unknown|unavailable)$/.test(v), cop: v => v === 'on' };
-    const on = {}; let kwh = 0;
-    for (let i = 1; i < pts.length; i++) {
-      const e = Math.max(0, pts[i - 1].v - pts[i].v) * cap / full, dt = pts[i].t - pts[i - 1].t; kwh += e;
-      for (const k of Object.keys(ON)) { const v = at(ON[k], pts[i - 1].t); if (v != null && isOn[k](v)) { const o = on[k] || (on[k] = { kwh: 0, ms: 0 }); o.kwh += e; o.ms += dt; } }
-    }
-    // the stretch since the last poll, while something is still on: it counts its time (its energy shows at the next poll)
-    const tl = pts[pts.length - 1].t;
-    for (const k of Object.keys(ON)) { const v = at(ON[k], t1); if (v != null && isOn[k](v) && on[k]) on[k].ms += t1 - tl; }
-    return { kwh, on };
+    const full = R.length ? fullAt(t0) : null, a = at(R, t0), b = at(R, t1);
+    return { kwh: full != null && a != null && b != null ? Math.max(0, a - b) * cap / full : null };
   }
 }
 
 export class TripStats {
   constructor() { this.data = null; this._at = 0; this._key = ''; this._busy = false; this._odo = null; }
 
-  // ids: { odo, range, battery, charging, sentry, climate, cop }; cap: usable kWh; done: called when new figures arrived
+  // ids: { odo, range, battery, charging }; cap: usable kWh; done: called when new figures arrived
   poll(hass, ids, cap, done) {
     if (!hass || typeof hass.callWS !== 'function' || !ids.odo) return;
-    const key = [ids.odo, ids.range, ids.battery, ids.charging, ids.sentry, ids.climate, ids.cop, cap].join('|');
+    const key = [ids.odo, ids.range, ids.battery, ids.charging, cap].join('|');
     if (key !== this._key) { this._key = key; this.data = null; this._at = 0; }
     const o = hass.states[ids.odo], odo = o ? o.state : null, now = Date.now();
     if (this._busy || (now - this._at < EVERY && odo === this._odo)) return;
     this._busy = true; this._at = now; this._odo = odo;
-    const list = [ids.odo, ids.range, ids.battery, ids.charging, ids.sentry, ids.climate, ids.cop].filter(Boolean);
+    const list = [ids.odo, ids.range, ids.battery, ids.charging].filter(Boolean);
     hass.callWS({
       type: 'history/history_during_period', start_time: new Date(now - HOURS * 3600000).toISOString(), end_time: new Date(now).toISOString(),
       entity_ids: list, minimal_response: true, no_attributes: true, significant_changes_only: false,
     }).then(r => {
       if (key !== this._key || !r) return;
       const g = k => ids[k] ? r[ids[k]] : null;
-      this.data = computeTrips({ odo: g('odo'), range: g('range'), battery: g('battery'), charging: g('charging'), sentry: g('sentry'), climate: g('climate'), cop: g('cop') }, Date.now(), cap);
+      this.data = computeTrips({ odo: g('odo'), range: g('range'), battery: g('battery'), charging: g('charging') }, Date.now(), cap);
       if (done) done();
     }).catch(() => { /* no recorder: the rows simply stay hidden */ })
       .finally(() => { this._busy = false; });

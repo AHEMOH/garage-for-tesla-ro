@@ -347,12 +347,6 @@ function history(msg) {
   mk(id('charge_state_battery_level'), (o, b) => Math.round(b));
   mk(id('charge_state_usable_battery_level'), (o, b) => Math.round(b));
   mk(Object.keys(entities).find(e => e.startsWith('sensor.') && entities[e].translation_key === 'charge_state_charging_state' && msg.entity_ids.includes(e)), (o, b, c) => c);
-  // what was on while parked: ?sentry=on since the end of today's drive (so the last 1 % lost counts for it); climate and
-  // overheat protection off
-  const parkedAt = t0 + 5 * 600000, onAfter = (e, v) => { if (e) out[e] = [{ s: 'off', lu: (now - 40 * H) / 1000 }, ...(v ? [{ s: v, lu: parkedAt / 1000 }] : [])]; };
-  onAfter(id('vehicle_state_sentry_mode'), q.get('sentry') === 'on' ? 'on' : '');
-  onAfter(Object.keys(entities).find(e => e.startsWith('climate.') && msg.entity_ids.includes(e) && !/overheat|uberhitz/.test(e)), '');
-  onAfter(id('climate_state_cabin_overheat_protection_actively_cooling'), '');
   return out;
 }
 window.__todayKm = (() => { const d = new Date(); return Date.now() - 2 * 3600000 > new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() ? TODAY_KM : null; })();

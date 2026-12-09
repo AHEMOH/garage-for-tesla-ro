@@ -51,9 +51,6 @@ function security(c) {
 function climate(c) {
   const t = k => c._t(k);
   let big = '';
-  // what it used while the car stood (since the last drive or charge): from the history of the drives, shown from 0.1 kWh on
-  const tr = c._tripData(), on = (tr && tr.idle && tr.idle.on) || {};
-  const pk = k => { const o = on[k]; return o && o.kwh >= .1 ? t('i_parked') + ' ' + c._fmt(o.kwh, 1) + ' kWh' + (o.ms >= 600000 ? ' · ' + c._hours(o.ms) : '') : ''; };
   const cl = c._ent('climate') ? c._ok('climate') : null, rc = !c._ent('climate') && c._ok('ro_climate');
   const ti = c._num('inside_temp'), to = c._num('outside_temp'), tt = c._targetTemp();
   // seats and wheel: the symbol alone; its colour says off, heating or ventilating; "A" when it runs automatically
@@ -79,9 +76,7 @@ function climate(c) {
     const mode = cl ? String(cl.state) : '', tone = !on ? 'off' : /cool/.test(mode) ? 'cool' : /heat/.test(mode) ? 'heat' : 'on';
     const temps = (ti != null ? `<div class="ti" data-k="inside"><span class="big">${esc(c._fmt(ti, 0))}°</span><small>${esc(t('i_inside_s'))}</small></div>` : '')
       + (to != null ? `<div class="to" data-k="outside"><span>${esc(c._fmt(to, 0))}°</span><small>${esc(t('i_outside_s'))}</small></div>` : '');
-    const pc = c._ok('precond'), pkc = pk('climate');
-    const xs = (pc && pc.state === 'on' ? `<div class="cx hl" data-k="precond">${icon('mdi:thermometer-auto')}<span>${esc(t('i_precond'))}</span></div>` : '')
-      + (pkc ? `<div class="cx" data-k="parked">${icon('mdi:battery-arrow-down')}<span>${esc(pkc)}</span></div>` : '');
+    const pc = c._ok('precond'), xs = pc && pc.state === 'on' ? `<div class="cx hl" data-k="precond">${icon('mdi:thermometer-auto')}<span>${esc(t('i_precond'))}</span></div>` : '';
     big = `<div class="cl ${tone}" data-k="climate"><div class="th">${icon(on ? 'mdi:fan' : 'mdi:fan-off')}<b>${esc(t('i_climate'))}</b></div>`
       + `<div class="tt">${temps}${ch}</div>`
       + (cl || rc ? `<div class="cs">${esc(t(on ? 'on' : 'off') + (tt != null ? ' · ' + t('i_target') + ' ' + c._fmt(tt, 1) + '°' : ''))}</div>` : '')
@@ -92,11 +87,11 @@ function climate(c) {
   const cop = c._ok('cop'), act = c._ok('cop_active');
   if (cop) {
     const cooling = act && act.state === 'on', off = cop.state === 'off';
-    gs.push({ k: 'cop', icon: 'mdi:sun-thermometer', label: t('i_cop'), sub: off ? t('off') : (cop.state === 'fan_only' ? t('i_cop_fan') : cop.state === 'cool' ? t('i_cop_ac') : t('on')) + (cooling ? ' · ' + lower(t('i_cop_cooling')) : ''), tone: off ? 'off' : cooling ? 'cool' : 'warn', more: pk('cop') });
+    gs.push({ k: 'cop', icon: 'mdi:sun-thermometer', label: t('i_cop'), sub: off ? t('off') : (cop.state === 'fan_only' ? t('i_cop_fan') : cop.state === 'cool' ? t('i_cop_ac') : t('on')) + (cooling ? ' · ' + lower(t('i_cop_cooling')) : ''), tone: off ? 'off' : cooling ? 'cool' : 'warn' });
   }
   const se = c._ent('sentry') ? c._ok('sentry') : c._ok('ro_sentry');
-  if (se) { const on = se.state === 'on'; gs.push({ k: 'sentry', icon: on ? 'mdi:shield-car' : 'mdi:shield-off-outline', label: t('i_sentry'), sub: t(on ? 'on' : 'off'), tone: on ? 'alarm' : 'off', more: pk('sentry') }); }
-  const guards = gs.length ? `<div class="gds">${gs.map(x => `<div class="tile gd ${x.tone}" data-k="${x.k}"><div class="th">${icon(x.icon)}<b>${esc(x.label)}</b></div><small>${esc(x.sub)}</small>${x.more ? `<span class="pk">${esc(x.more)}</span>` : ''}</div>`).join('')}</div>` : '';
+  if (se) { const on = se.state === 'on'; gs.push({ k: 'sentry', icon: on ? 'mdi:shield-car' : 'mdi:shield-off-outline', label: t('i_sentry'), sub: t(on ? 'on' : 'off'), tone: on ? 'alarm' : 'off' }); }
+  const guards = gs.length ? `<div class="gds">${gs.map(x => `<div class="tile gd ${x.tone}" data-k="${x.k}"><div class="th">${icon(x.icon)}<b>${esc(x.label)}</b></div><small>${esc(x.sub)}</small></div>`).join('')}</div>` : '';
   return big + guards;
 }
 
@@ -160,7 +155,10 @@ function drive(c) {
   else if (tr && tr.trip) right = kmn(tr.trip.km) + ' ' + du + (tr.trip.min > 0 ? ' · ' + c._dur(tr.trip.min) : '');
   if (!kp.length && !right) return '';
   const pos = x => Math.round(Math.max(0, Math.min(100, (x - SCALE[0]) / (SCALE[1] - SCALE[0]) * 100)) * 10) / 10;
-  const scale = v != null ? `<div class="scale" style="--g:${pos(GOOD)}%;--n:${pos(NORMAL)}%"><i style="left:${pos(v)}%"></i></div>`
+  // the average of the last days (as far back as the history goes, at most 30) as a line on the scale, with its value above
+  const a = tr && tr.avg && tr.avg.km >= 20 ? tr.avg.kwh / tr.avg.km * 100 : null;
+  const avg = a != null ? `<b class="avg${pos(a) < 18 ? ' l' : pos(a) > 82 ? ' r' : ''}" data-k="avg" style="left:${pos(a)}%"><span>${esc(t('i_avg_days').replace('{n}', tr.avg.days) + ' ' + c._fmt(a, 1))}</span></b>` : '';
+  const scale = v != null || a != null ? `<div class="scale" style="--g:${pos(GOOD)}%;--n:${pos(NORMAL)}%">${avg}${v != null ? `<i style="left:${pos(v)}%"></i>` : ''}</div>`
     + `<div class="scl"><span style="width:${pos(GOOD)}%">${esc(t('c_good'))}</span><span style="width:${pos(NORMAL) - pos(GOOD)}%">${esc(t('c_normal'))}</span><span>${esc(t('c_high'))}</span></div>` : '';
   return `<div class="card"><div class="hd">${icon('mdi:road-variant')}<span>${esc(t('sec_drive'))}</span>${right ? `<em data-k="trip">${esc((c._narrow ? t('i_last_s') : t('i_last_trip')) + ' ' + right)}</em>` : ''}</div>`
     + `<div class="kps">${kp.join('')}</div>${scale}</div>`;

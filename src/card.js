@@ -9,7 +9,7 @@ import { ChargeStats } from './stats.js';
 import { TripStats } from './trips.js';
 import { MiniMap } from './minimap.js';
 
-export const VERSION = '1.6.0-ro.8';
+export const VERSION = '1.6.0-ro.9';
 const REFRESH_PLATFORMS = ['tesla_fleet', 'tessie'];   // their poll cannot wake the car (see _refreshTarget)
 const REFRESH_PAUSE = 60000;   // one refresh a minute at most
 // Fork of Garage for Tesla (Diogo Pires, MIT): its own element name, so both cards can be installed side by side
@@ -485,7 +485,6 @@ class GarageForTeslaCard extends HTMLElement {
     if (/^h/.test(this._unit('time_to_full'))) m *= 60;
     return m;
   }
-  _hours(ms) { const m = Math.round(ms / 60000); return m >= 90 ? this._fmt(Math.round(m / 6) / 10, m >= 600 ? 0 : 1) + ' h' : m + ' min'; }   // 13 h, 2,5 h, 45 min
   _dur(m) { if (m == null) return ''; m = Math.round(m); const hh = Math.floor(m / 60), mm = m % 60; return hh ? `${hh} h ${String(mm).padStart(2, '0')} min` : `${mm} min`; }
 
   _renderHeader() {
@@ -572,8 +571,7 @@ class GarageForTeslaCard extends HTMLElement {
   // true = something appeared, went away or changed its size (the layout has to be redone: the car, the labels and the map move)
   _renderInfo() {
     if (!this._infoOn) return false;
-    if (this._infoEls.some(x => x.s === 'drive' || x.s === 'climate')) this._tripStats.poll(this._hass, { odo: this._ent('odometer'), range: this._ent('range'), battery: this._ent('battery'), charging: this._ent('charging'),
-      sentry: this._ent('sentry') || this._ent('ro_sentry'), climate: this._ent('climate') || this._ent('ro_climate'), cop: this._ent('cop_active') }, this._cap(), () => { if (this._built && this._hass) this._render(); });
+    if (this._infoEls.some(x => x.s === 'drive')) this._tripStats.poll(this._hass, { odo: this._ent('odometer'), range: this._ent('range'), battery: this._ent('battery'), charging: this._ent('charging') }, this._cap(), () => { if (this._built && this._hass) this._render(); });
     if (this._infoEls.some(x => x.s === 'charging')) this._stats.poll(this._hass, this._ent('energy_added'), () => { if (this._built && this._hass) this._render(); });
     const size = () => this._infoEls.map(x => x.el.offsetWidth + 'x' + x.el.offsetHeight).join() + '|' + this.$.hdr.offsetHeight;
     let changed = false, touched = false;

@@ -261,14 +261,13 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .ch em{position:absolute;right:calc(3*var(--u));top:calc(2*var(--u));font-style:normal;font-size:calc(8.5*var(--u));font-weight:800;line-height:1;color:inherit;opacity:.85}
 /* overheat protection and sentry mode: they run on their own while parked and draw power, so each is a tile that lights up */
 .gds{display:grid;gap:calc(10*var(--u))}
-.tile{display:flex;flex-direction:column;justify-content:center;gap:calc(3*var(--u));min-width:0;padding:calc(10*var(--u)) calc(14*var(--u));border-radius:calc(14*var(--u));--tc:var(--fg2)}
+.tile{display:flex;flex-direction:column;justify-content:center;gap:calc(4*var(--u));min-width:0;padding:calc(10*var(--u)) calc(14*var(--u));border-radius:calc(14*var(--u));--tc:var(--fg2)}
 .tile .th{font-size:calc(12.5*var(--u))} .tile .th ha-icon{--mdc-icon-size:calc(19*var(--u));flex:none;color:var(--tc)}
 .tile small{font-size:calc(15*var(--u));font-weight:600;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile.warn{--tc:var(--orange);background:color-mix(in srgb,var(--orange) 15%,transparent);border-color:color-mix(in srgb,var(--orange) 38%,transparent)}
 .tile.cool{--tc:var(--blue);background:color-mix(in srgb,var(--blue) 15%,transparent);border-color:color-mix(in srgb,var(--blue) 38%,transparent)}
 .tile.alarm{--tc:var(--red);background:color-mix(in srgb,var(--red) 15%,transparent);border-color:color-mix(in srgb,var(--red) 38%,transparent)}
 .tile.warn small,.tile.cool small,.tile.alarm small{color:var(--tc)}
-.tile .pk{font-size:calc(10.5*var(--u));line-height:1.25;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}   /* what it used while parked */
 /* charging and driving: a card each, the figures big */
 .card{display:flex;flex-direction:column;padding:calc(13*var(--u)) calc(17*var(--u));border-radius:calc(16*var(--u))}
 .card .hd{display:flex;align-items:center;gap:calc(6*var(--u));min-width:0;font-size:calc(10*var(--u));font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--fg2)}
@@ -296,6 +295,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .ft ha-icon{--mdc-icon-size:calc(13*var(--u));flex:none}
 .ft .dim{opacity:.6} .ft .hl{color:var(--blue)} .ft .warn{color:var(--orange)}
 .scale{position:relative;height:calc(10*var(--u));border-radius:99px;margin-top:auto;background:linear-gradient(90deg,var(--green) 0 var(--g),var(--gray) var(--g) var(--n),var(--orange) var(--n) 100%)}
+.scale b.avg{position:absolute;top:calc(-4*var(--u));bottom:calc(-4*var(--u));width:2px;margin-left:-1px;border-radius:1px;background:var(--fg);opacity:.85}   /* the average of the last days */
+.scale b.avg span{position:absolute;bottom:calc(100% + 3*var(--u));left:0;transform:translateX(-50%);font-size:calc(10.5*var(--u));font-weight:600;line-height:1;white-space:nowrap;color:var(--fg2)}
+.scale b.avg.l span{transform:translateX(-4px)} .scale b.avg.r span{transform:translateX(calc(-100% + 4px))}
 .scale i{position:absolute;top:calc(-6*var(--u));width:calc(5*var(--u));height:calc(22*var(--u));margin-left:calc(-2.5*var(--u));border-radius:3px;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.45)}
 .scl{display:flex;margin-top:calc(6*var(--u));font-size:calc(11*var(--u));color:var(--fg2)}
 .scl span{text-align:center;white-space:nowrap} .scl span:last-child{flex:1}
@@ -333,6 +335,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .root.stack .tile{min-height:66px}
 .root.stack .card{min-height:150px}
 .root.stack .kps{justify-content:space-between}
+.root.stack .card:has(.scale b.avg) .kps{margin-bottom:calc(22*var(--u))}   /* room for the average's value above the scale */
 .root.stack .kpi:not(.big){text-align:right}
 .root.stack .mapcard{height:220px;border-radius:18px;overflow:hidden}
 .root.stack .info .credit{margin:2px 0 0;font-size:10px;line-height:14px;text-align:center}
