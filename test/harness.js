@@ -347,6 +347,12 @@ function history(msg) {
   mk(id('charge_state_battery_level'), (o, b) => Math.round(b));
   mk(id('charge_state_usable_battery_level'), (o, b) => Math.round(b));
   mk(Object.keys(entities).find(e => e.startsWith('sensor.') && entities[e].translation_key === 'charge_state_charging_state' && msg.entity_ids.includes(e)), (o, b, c) => c);
+  // what was on while parked: ?sentry=on since the end of today's drive (so the last 1 % lost counts for it); climate and
+  // overheat protection off
+  const parkedAt = t0 + 5 * 600000, onAfter = (e, v) => { if (e) out[e] = [{ s: 'off', lu: (now - 40 * H) / 1000 }, ...(v ? [{ s: v, lu: parkedAt / 1000 }] : [])]; };
+  onAfter(id('vehicle_state_sentry_mode'), q.get('sentry') === 'on' ? 'on' : '');
+  onAfter(Object.keys(entities).find(e => e.startsWith('climate.') && msg.entity_ids.includes(e) && !/overheat|uberhitz/.test(e)), '');
+  onAfter(id('climate_state_cabin_overheat_protection_actively_cooling'), '');
   return out;
 }
 window.__todayKm = (() => { const d = new Date(); return Date.now() - 2 * 3600000 > new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() ? TODAY_KM : null; })();
@@ -461,6 +467,8 @@ function push() {
     callService: async (d, s, data) => {
       log.push([d, s, data]); await new Promise(r => setTimeout(r, 500));
       const id = data.entity_id, cur = states[id]; if (!cur) return;
+      // homeassistant.update_entity (the refresh button): an awake car gives a new reading, a sleeping one is only asked whether it is online
+      if (d === 'homeassistant' && s === 'update_entity') { if (!q.get('asleep')) { const t = new Date().toISOString(); states[id] = { ...cur, last_changed: t, last_updated: t }; } push(); return; }
       const set = v => { states[id] = { ...cur, state: v }; };
       if (d === 'lock') set(s === 'lock' ? 'locked' : 'unlocked');
       if (d === 'switch') set(s === 'turn_on' ? 'on' : 'off');
@@ -487,7 +495,7 @@ const tmCfg = () => INTEG === 'fleet_tm' ? { teslamate_device_id: TM } : {};
 card.setConfig({ car_model: MODEL, color: q.get('color') || 'pearl_white', interior: q.get('int') || 'white', theme: q.get('theme') || 'auto', ...extra, ...(q.get('wc') ? { charger: q.get('wc') } : {}), ...tmCfg(), ...(q.get('fb') === '0' ? { feedback: false } : {}), ...(q.get('nocar') ? { device_id: 'none' } : {}), ...(q.get('h') ? { height: q.get('h') } : {}),
   // ?ro=1 read-only · ?info=security,charging (or none) · ?ip=side|bottom · ?cfglang=de (the card's own language option) · ?nomenu=1 no controls at all
   ...(q.get('ro') ? { readonly: true } : {}), ...(q.get('info') ? { info: q.get('info') === 'none' ? false : q.get('info').split(',') } : {}),
-  ...(q.get('cfglang') ? { language: q.get('cfglang') } : {}), ...(q.get('nomenu') ? { menu: [], shortcuts: [] } : {}), ...(q.get('fps') ? { fps: +q.get('fps') } : {}),
+  ...(q.get('cfglang') ? { language: q.get('cfglang') } : {}), ...(q.get('nomenu') ? { menu: [], shortcuts: [] } : {}), ...(q.get('fps') ? { fps: +q.get('fps') } : {}), ...(q.get('refresh') === '0' ? { refresh: false } : {}),
   ...(q.get('plate') ? { plate: q.get('plate'), plate_country: q.get('platec') || '' } : {}),   // ?plate=GF%20T%202026E&platec=D
   // mini-map: ?map=0|1 (default: on in read-only mode) · ?mappos=bottom-left · ?mapspan=800 (metres)
   ...(q.get('tags') ? { tags: q.get('tags') } : {}), ...(q.get('scale') ? { scale: +q.get('scale') } : {}),   // ?tags=alerts|always|none, ?scale=1.3

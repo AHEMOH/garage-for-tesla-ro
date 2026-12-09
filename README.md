@@ -8,7 +8,7 @@ A fork of [Garage for Tesla](https://github.com/diogopires21-alt/garage-for-tesl
 
 ## What this fork adds
 
-- **`readonly: true`**: no controls menu, no shortcuts, no confirmation dialogs. The tags on the car are plain labels. The card cannot call any Home Assistant service in this mode, so it can neither send a command nor wake the car.
+- **`readonly: true`**: no controls menu, no shortcuts, no confirmation dialogs. The tags on the car are plain labels. The card cannot send any command in this mode and cannot wake the car. The one service it may call is the refresh button's (see below), and only where that cannot wake the car.
 - **Info panel** in read-only mode, no tables, everything as tiles in frosted glass. Top right a big **shield** ("All closed and locked", or what is open). Along the bottom a wide **climate** tile (inside and outside temperature; seat heaters, steering wheel and defrost as symbols: grey while off, red while heating, blue while ventilating), a tile each for **cabin overheat protection** (off, fan only, with A/C, cooling now) and **Sentry Mode**, which run on their own while the car is parked and draw power, and a card each for **Charging** (charged today, last charge, this month, battery bar with the limit, battery heater) and **Drives** (today's distance, an estimated consumption on a scale, what the car lost while parked, the last trip). The car's state (online or asleep, odometer, software and update, navigation) as lines under the header. Values that are unknown or unavailable are left out.
 - **Nothing scrolls on a tablet**: on a wide card the tiles lie over the stage, the car stays in the middle and can be turned with a finger. On a narrow card (a phone) the tiles go under the car and the page scrolls: swipe up and down to scroll, sideways to turn the car.
 - **Tags show the state**: a closed frunk says "Closed", not "Open" (the action). Open is orange.
@@ -46,16 +46,32 @@ What the panel shows:
 | Section | Always | Only when it applies |
 |---|---|---|
 | `security` | The shield: "All closed and locked", or by name what is unlocked or open (doors, windows, frunk, trunk, charge port; an open port with the cable in is fine) | Pill "Person in car" |
-| `climate` | Climate tile: inside temperature (big), outside temperature, on or off with the target; driver and passenger seat heaters, steering wheel and defrost as symbols ("A" on a heater that runs automatically; pointing at a symbol says its level). A tile for cabin overheat protection (off, fan only, with A/C, "cooling now"; orange while on, blue while it cools) and one for Sentry Mode (red while on) | Rear seat heaters and preconditioning while on |
+| `climate` | Climate tile: inside temperature (big), outside temperature, on or off with the target; driver and passenger seat heaters, steering wheel and defrost as symbols ("A" on a heater that runs automatically; pointing at a symbol says its level). A tile for cabin overheat protection (off, fan only, with A/C, "cooling now"; orange while on, blue while it cools) and one for Sentry Mode (red while on), each with what the car used while parked with it on | Rear seat heaters and preconditioning while on |
 | `charging` | Charged today (big), last charge (energy and day), charged this month, battery bar with the charge limit, cable, battery heater | While charging (the card turns green): power and where (home, Supercharger, other), energy added, full at, current and voltage. Scheduled charging |
-| `drive` | Driven today, consumption (kWh/100 km, estimated) on a scale (good up to 17.5, normal up to 22, high above), battery lost while parked since the last trip or charge, last trip (distance and duration) | |
+| `drive` | Driven today, consumption (kWh/100 km, estimated, from 5 km on) on a scale (good up to 17.5, normal up to 22, high above), energy used while parked since the last trip or charge, last trip (distance and duration) | |
 | `vehicle` | Lines under the header: online or asleep with the time of the last reading, odometer, software version and whether an update is waiting | While navigating: destination, arrival (time and minutes left), distance left, battery at arrival, traffic delay |
 
-"Charged today" and "this month" come from Home Assistant's own long-term statistics of the "energy added" sensor; the drives from the history of the odometer, the range, the battery level and the charging state over the last 48 hours. These are two reads of Home Assistant's database, each at most every 10 minutes (the drives also when the odometer moves). They are not commands, and they do not reach the car.
+"Charged today" and "this month" come from Home Assistant's own long-term statistics of the "energy added" sensor; the drives from the history of the odometer, the range, the battery level, the charging state and of what draws power while parked (Sentry Mode, climate, overheat protection) over the last 7 days. These are two reads of Home Assistant's database, each at most every 10 minutes (the drives also when the odometer moves). They are not commands, and they do not reach the car.
 
-The **consumption** is an estimate: the rated range the car lost while the odometer moved, turned into kWh with the size of the battery (`battery_kwh`). The car's own consumption figure is not available to Home Assistant. Short trips in winter (heating the cabin and the battery) are high; the grade says so. The **last trip** comes from the integration if it has one (trip distance and duration), otherwise from the odometer. **Lost while parked** is shown after an hour without driving or charging.
+The **consumption** is an estimate: the rated range the car lost while the odometer moved, turned into kWh with the size of the battery (`battery_kwh`). The car's own consumption figure is not available to Home Assistant. To keep the estimate steady and close to reality:
+
+- the range a full battery would have (for the conversion) is the median over the polls of the 12 hours before each stretch, because the battery level comes in whole percent;
+- a stretch is converted once, when it is driven: the figure of a drive that is over no longer changes while the car stands;
+- a stretch with charging in it (a short stop at a charger between two polls) counts as distance but not for the consumption;
+- the figure appears from 5 km on: on the first kilometres the warm-up (cabin and battery heating) gives numbers far off. Short trips in winter are still high; the grade says so.
+
+The **last trip** comes from the integration if it has one (trip distance and duration), otherwise from the odometer.
+
+**Used while parked** ("parked −3.1 kWh since 18:15") is the energy the car lost since the last drive or charge, from the range (finer than whole percent), shown after an hour without driving or charging. The tiles for Sentry Mode and overheat protection, and the climate tile, say how much of it went while they were on ("parked 3.1 kWh · 13 h"; from 0.1 kWh on). That includes what the awake car itself needs: with Sentry Mode on the car does not go to sleep, which typically costs about 0.2 to 0.3 kWh an hour; a sleeping car loses only a few watts.
 
 The time of the last reading is the newest change among the car's sensors. A sleeping car is not asked for fresh values.
+
+**Refresh button** (the round arrow in the line "Online · as of 18:29"): a tap asks Home Assistant to poll the car now instead of waiting for its next regular poll (every 10 minutes), and reads the charging statistics and the drives again. It is exactly the poll Home Assistant does by itself, so it does not wake the car:
+
+- **Tesla Fleet**: Home Assistant first asks Tesla, with a free call, whether the car is online; only then does it fetch the car's data. A sleeping car stays asleep, the card says so ("The car is asleep and was not woken"), and the values stay as they were.
+- **Tessie**: Home Assistant reads Tessie's last known state.
+
+Other integrations get no button, because it is not checked there that a poll cannot wake the car. At most one refresh a minute. Technically it is `homeassistant.update_entity` on one sensor of the car; in read-only mode this is the only service the card may call, and only for that one entity. `refresh: false` removes the button.
 
 The **software version** (and the version of a waiting update) is a link: a tap opens the release notes of that version on [Not a Tesla App](https://www.notateslaapp.com/software-updates/history/) in a new tab (in English). Home Assistant itself only knows the version number; the Tesla integrations deliver no release notes. If an integration does name a page of its own (`release_url` of the update entity), that page is opened instead. It is a plain link: nothing is loaded from that site until you tap it. `release_notes: false` turns the version back into plain text, for example on a kiosk tablet without a way back.
 
@@ -199,6 +215,7 @@ readonly: false                      # true: display only, see "Read-only mode" 
 info: [security, climate, charging, drive, vehicle]   # read-only: sections of the info panel; false = no panel
 battery_kwh: 60                      # read-only, optional: usable battery for the consumption estimate
 release_notes: true                  # read-only: the software version links to its release notes; false = plain text
+refresh: true                        # read-only: refresh button in the status line (Tesla Fleet, Tessie; never wakes the car); false = none
 tags: auto                           # read-only: labels on the car: auto (all; on a phone only what is open, unlocked or plugged in), always, alerts, none
 scale: 1.2                           # read-only, optional: size of header, labels and tiles (default: follows the size of the card)
 map: false                           # true: mini-map of where the car is (Home Assistant 2026.11+), see "Mini-map" above

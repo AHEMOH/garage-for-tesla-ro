@@ -261,13 +261,14 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .ch em{position:absolute;right:calc(3*var(--u));top:calc(2*var(--u));font-style:normal;font-size:calc(8.5*var(--u));font-weight:800;line-height:1;color:inherit;opacity:.85}
 /* overheat protection and sentry mode: they run on their own while parked and draw power, so each is a tile that lights up */
 .gds{display:grid;gap:calc(10*var(--u))}
-.tile{display:flex;flex-direction:column;justify-content:center;gap:calc(4*var(--u));min-width:0;padding:calc(10*var(--u)) calc(14*var(--u));border-radius:calc(14*var(--u));--tc:var(--fg2)}
+.tile{display:flex;flex-direction:column;justify-content:center;gap:calc(3*var(--u));min-width:0;padding:calc(10*var(--u)) calc(14*var(--u));border-radius:calc(14*var(--u));--tc:var(--fg2)}
 .tile .th{font-size:calc(12.5*var(--u))} .tile .th ha-icon{--mdc-icon-size:calc(19*var(--u));flex:none;color:var(--tc)}
 .tile small{font-size:calc(15*var(--u));font-weight:600;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile.warn{--tc:var(--orange);background:color-mix(in srgb,var(--orange) 15%,transparent);border-color:color-mix(in srgb,var(--orange) 38%,transparent)}
 .tile.cool{--tc:var(--blue);background:color-mix(in srgb,var(--blue) 15%,transparent);border-color:color-mix(in srgb,var(--blue) 38%,transparent)}
 .tile.alarm{--tc:var(--red);background:color-mix(in srgb,var(--red) 15%,transparent);border-color:color-mix(in srgb,var(--red) 38%,transparent)}
 .tile.warn small,.tile.cool small,.tile.alarm small{color:var(--tc)}
+.tile .pk{font-size:calc(10.5*var(--u));line-height:1.25;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}   /* what it used while parked */
 /* charging and driving: a card each, the figures big */
 .card{display:flex;flex-direction:column;padding:calc(13*var(--u)) calc(17*var(--u));border-radius:calc(16*var(--u))}
 .card .hd{display:flex;align-items:center;gap:calc(6*var(--u));min-width:0;font-size:calc(10*var(--u));font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--fg2)}
@@ -305,6 +306,11 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .vl .up,.vl .up a{color:var(--blue)} .root.light .vl .up,.root.light .vl .up a{color:#0060df}
 .vl .warn{color:var(--orange)}
 .vl.nav ha-icon{color:var(--blue)}
+.vl .rf{pointer-events:auto;flex:none;display:inline-grid;place-items:center;width:30px;height:30px;margin:-6px 0 -6px 2px;padding:0;border:0;border-radius:50%;background:none;color:var(--fg2);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.vl .rf ha-icon{--mdc-icon-size:17px;color:inherit}
+.vl .rf:hover,.vl .rf:focus-visible{background:color-mix(in srgb,var(--fg) 10%,transparent);outline:none}
+.vl .rf.spin{color:var(--blue)} .vl .rf.spin ha-icon{animation:gft-spin .9s linear infinite}
+@keyframes gft-spin{to{transform:rotate(360deg)}}
 .vl a.vlink{pointer-events:auto;color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;text-decoration-color:var(--fg3)}
 /* tablet: over the stage; the shield top right, the tiles along the bottom, nothing scrolls */
 .root.dash .info{position:absolute;inset:0;z-index:2;pointer-events:none;padding:calc(22*var(--u)) calc(24*var(--u)) calc(4*var(--u));gap:calc(10*var(--u));

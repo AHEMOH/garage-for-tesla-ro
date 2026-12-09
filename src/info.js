@@ -51,6 +51,9 @@ function security(c) {
 function climate(c) {
   const t = k => c._t(k);
   let big = '';
+  // what it used while the car stood (since the last drive or charge): from the history of the drives, shown from 0.1 kWh on
+  const tr = c._tripData(), on = (tr && tr.idle && tr.idle.on) || {};
+  const pk = k => { const o = on[k]; return o && o.kwh >= .1 ? t('i_parked') + ' ' + c._fmt(o.kwh, 1) + ' kWh' + (o.ms >= 600000 ? ' · ' + c._hours(o.ms) : '') : ''; };
   const cl = c._ent('climate') ? c._ok('climate') : null, rc = !c._ent('climate') && c._ok('ro_climate');
   const ti = c._num('inside_temp'), to = c._num('outside_temp'), tt = c._targetTemp();
   // seats and wheel: the symbol alone; its colour says off, heating or ventilating; "A" when it runs automatically
@@ -76,7 +79,9 @@ function climate(c) {
     const mode = cl ? String(cl.state) : '', tone = !on ? 'off' : /cool/.test(mode) ? 'cool' : /heat/.test(mode) ? 'heat' : 'on';
     const temps = (ti != null ? `<div class="ti" data-k="inside"><span class="big">${esc(c._fmt(ti, 0))}°</span><small>${esc(t('i_inside_s'))}</small></div>` : '')
       + (to != null ? `<div class="to" data-k="outside"><span>${esc(c._fmt(to, 0))}°</span><small>${esc(t('i_outside_s'))}</small></div>` : '');
-    const pc = c._ok('precond'), xs = pc && pc.state === 'on' ? `<div class="cx hl" data-k="precond">${icon('mdi:thermometer-auto')}<span>${esc(t('i_precond'))}</span></div>` : '';
+    const pc = c._ok('precond'), pkc = pk('climate');
+    const xs = (pc && pc.state === 'on' ? `<div class="cx hl" data-k="precond">${icon('mdi:thermometer-auto')}<span>${esc(t('i_precond'))}</span></div>` : '')
+      + (pkc ? `<div class="cx" data-k="parked">${icon('mdi:battery-arrow-down')}<span>${esc(pkc)}</span></div>` : '');
     big = `<div class="cl ${tone}" data-k="climate"><div class="th">${icon(on ? 'mdi:fan' : 'mdi:fan-off')}<b>${esc(t('i_climate'))}</b></div>`
       + `<div class="tt">${temps}${ch}</div>`
       + (cl || rc ? `<div class="cs">${esc(t(on ? 'on' : 'off') + (tt != null ? ' · ' + t('i_target') + ' ' + c._fmt(tt, 1) + '°' : ''))}</div>` : '')
@@ -87,11 +92,11 @@ function climate(c) {
   const cop = c._ok('cop'), act = c._ok('cop_active');
   if (cop) {
     const cooling = act && act.state === 'on', off = cop.state === 'off';
-    gs.push({ k: 'cop', icon: 'mdi:sun-thermometer', label: t('i_cop'), sub: off ? t('off') : (cop.state === 'fan_only' ? t('i_cop_fan') : cop.state === 'cool' ? t('i_cop_ac') : t('on')) + (cooling ? ' · ' + lower(t('i_cop_cooling')) : ''), tone: off ? 'off' : cooling ? 'cool' : 'warn' });
+    gs.push({ k: 'cop', icon: 'mdi:sun-thermometer', label: t('i_cop'), sub: off ? t('off') : (cop.state === 'fan_only' ? t('i_cop_fan') : cop.state === 'cool' ? t('i_cop_ac') : t('on')) + (cooling ? ' · ' + lower(t('i_cop_cooling')) : ''), tone: off ? 'off' : cooling ? 'cool' : 'warn', more: pk('cop') });
   }
   const se = c._ent('sentry') ? c._ok('sentry') : c._ok('ro_sentry');
-  if (se) { const on = se.state === 'on'; gs.push({ k: 'sentry', icon: on ? 'mdi:shield-car' : 'mdi:shield-off-outline', label: t('i_sentry'), sub: t(on ? 'on' : 'off'), tone: on ? 'alarm' : 'off' }); }
-  const guards = gs.length ? `<div class="gds">${gs.map(x => `<div class="tile gd ${x.tone}" data-k="${x.k}"><div class="th">${icon(x.icon)}<b>${esc(x.label)}</b></div><small>${esc(x.sub)}</small></div>`).join('')}</div>` : '';
+  if (se) { const on = se.state === 'on'; gs.push({ k: 'sentry', icon: on ? 'mdi:shield-car' : 'mdi:shield-off-outline', label: t('i_sentry'), sub: t(on ? 'on' : 'off'), tone: on ? 'alarm' : 'off', more: pk('sentry') }); }
+  const guards = gs.length ? `<div class="gds">${gs.map(x => `<div class="tile gd ${x.tone}" data-k="${x.k}"><div class="th">${icon(x.icon)}<b>${esc(x.label)}</b></div><small>${esc(x.sub)}</small>${x.more ? `<span class="pk">${esc(x.more)}</span>` : ''}</div>`).join('')}</div>` : '';
   return big + guards;
 }
 
@@ -136,12 +141,18 @@ function drive(c) {
   let v = null, right = '';
   if (tr) {
     kp.push(kpi('today', kmn(tr.todayKm), du, t('i_driven_today'), 'big' + (tr.todayKm > 0 ? '' : ' dim')));
-    const per = (kwh, d) => (kwh != null && d >= 3 ? kwh / d * 100 : null);
+    // from 5 km on: on the first kilometres the warm-up (cabin and battery heating) would give a number far off
+    const per = (kwh, d) => (kwh != null && d >= 5 ? kwh / d * 100 : null);
     let label = t('i_cons');
-    v = per(tr.todayKwh, tr.todayKm);
-    if (v == null && tr.trip) { v = per(tr.trip.kwh, tr.trip.km); label = t('i_cons_trip'); }
+    v = per(tr.todayKwh, tr.consKm ?? tr.todayKm);
+    if (v == null && tr.trip) { v = per(tr.trip.kwh, tr.trip.consKm ?? tr.trip.km); label = t('i_cons_trip'); }
     if (v != null) { const g = grade(v); kp.push(kpi('cons', c._fmt(v, 1), c._narrow ? 'kWh' : 'kWh/100 ' + du, (c._narrow ? '/100 ' + du : label) + ' · ' + t(g[1]), g[0])); }
-    if (tr.idle) { const p = tr.idle.pct; kp.push(kpi('idle', (p > 0 ? '−' : '') + c._fmt(p, 0), '%', t('i_idle') + (c._narrow ? '' : ' ' + t('i_since') + ' ' + when(c, tr.idle.since)), p >= 3 ? 'warn' : p > 0 ? '' : 'dim')); }
+    // parked: the energy lost since the last drive or charge (kWh from the range; without it whole percent)
+    if (tr.idle) {
+      const k = tr.idle.kwh, p = tr.idle.pct, lab = t('i_parked') + (c._narrow ? '' : tr.idle.clip ? ' · ' + t('i_week') : ' ' + t('i_since') + ' ' + when(c, tr.idle.since));
+      if (k != null) kp.push(kpi('idle', (k >= .05 ? '−' : '') + c._fmt(k, 1), 'kWh', lab, k >= 2 ? 'warn' : k >= .05 ? '' : 'dim'));
+      else kp.push(kpi('idle', (p > 0 ? '−' : '') + c._fmt(p, 0), '%', lab, p >= 3 ? 'warn' : p > 0 ? '' : 'dim'));
+    }
   }
   // the last trip: from an integration that keeps one (distance and duration), else from the odometer
   const td = c._num('trip_dist'), tm = c._num('trip_min');
@@ -158,12 +169,14 @@ function drive(c) {
 // ---------- vehicle: lines under the header ----------
 function vehicle(c) {
   const t = k => c._t(k), lines = [];
-  const line = (k, ic, html, cls) => lines.push(`<div class="line vl${cls ? ' ' + cls : ''}" data-k="${k}">${icon(ic)}<span>${html}</span></div>`);
+  const line = (k, ic, html, cls, after) => lines.push(`<div class="line vl${cls ? ' ' + cls : ''}" data-k="${k}">${icon(ic)}<span>${html}</span>${after || ''}</div>`);
   const dot = ' <span class="dotsep">·</span> ';
   // how old the values are: the car sleeps most of the time and the card never wakes it
   const age = c._dataAge(), on = c._ok('online'), rs = c._ok('ro_state');
   const st = on ? t(on.state === 'on' ? 'i_online' : 'asleep') : rs ? c._fs(rs) : '';
-  if (st || age) line('status', on && on.state !== 'on' ? 'mdi:sleep' : 'mdi:cloud-check-outline', [st ? `<b>${esc(st)}</b>` : '', age ? esc(t('i_asof') + ' ' + c._time(age)) : ''].filter(Boolean).join(dot));
+  // the refresh button: Home Assistant asks the car again without waking it (only where that is sure, see the card)
+  const rf = c._refreshTarget() ? `<button class="rf${c._refreshing ? ' spin' : ''}" data-k="refresh" title="${esc(t('i_refresh'))}" aria-label="${esc(t('i_refresh'))}">${icon('mdi:refresh')}</button>` : '';
+  if (st || age) line('status', on && on.state !== 'on' ? 'mdi:sleep' : 'mdi:cloud-check-outline', [st ? `<b>${esc(st)}</b>` : '', age ? esc(t('i_asof') + ' ' + c._time(age)) : ''].filter(Boolean).join(dot), '', rf);
   const od = c._num('odometer'); if (od != null) line('odo', 'mdi:counter', esc(c._fmt(od, 0) + ' ' + (c._unit('odometer') || 'km')));
   const up = c._ok('update');
   if (up) {

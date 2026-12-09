@@ -33,7 +33,8 @@ def check(name, ok, detail=''):
 # everything a finger, a mouse or a keyboard could do, plus the command functions themselves
 POKE = """async () => {
   const c = window.__card, sr = c.shadowRoot;
-  for (const el of sr.querySelectorAll('*')) { try { el.click(); } catch (e) {} }
+  // every element is clicked except the refresh button and its icon: its one call is checked on its own (6e)
+  for (const el of sr.querySelectorAll('*')) { if (el.closest('.rf')) continue; try { el.click(); } catch (e) {} }
   for (const el of sr.querySelectorAll('.pill, .ir, .isum, .alert, .menubtn, .scrim .yes, .sc, .sw, .cta')) {
     for (const ev of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick']) el.dispatchEvent(new MouseEvent(ev, { bubbles: true, composed: true }));
     for (const key of ['Enter', ' ']) { el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, composed: true })); el.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true, composed: true })); }
@@ -72,7 +73,7 @@ LOOK = """() => {
     pills: [...sr.querySelectorAll('.info .pl')].map(p => p.dataset.k + '=' + p.textContent + (p.classList.contains('hl') ? '!' : '')),
     trip: (sr.querySelector('.isec-drive [data-k=trip]') || {}).textContent || '', chg: !!sr.querySelector('.isec-charging .card.chg'),
     text: sr.querySelector('.info').textContent + ' ' + vls.textContent,
-    cut: [...sr.querySelectorAll('.isum span, .pl span, .tile b, .kpi .n, .kpi small, .cs, .cx span, .ft span span, .card .hd em, .vl > span')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent),
+    cut: [...sr.querySelectorAll('.isum span, .pl span, .tile b, .tile .pk, .kpi .n, .kpi small, .cs, .cx span, .ft span span, .card .hd em, .vl > span')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent),
     pillsOut: [...sr.querySelectorAll('.tag:not(.hide) .pill')].map(e => e.getBoundingClientRect()).filter(b => b.top < 0 || b.left < 0 || b.right > r.clientWidth).length,
     camOff: (S => +S.camera.position.distanceTo(S.HOME.target.clone().addScaledVector(S.HOME.dir, S._homeDist())).toFixed(3))(c._scene),
     ui: +r.style.getPropertyValue('--ui'), tagsShown: getComputedStyle(sr.querySelector('.tags')).display === 'none' ? [] : [...sr.querySelectorAll('.tag:not(.hide) b')].map(b => b.textContent),
@@ -111,6 +112,9 @@ async def main(out):
             await pg.screenshot(path=os.path.join(out, name + '.png'), full_page=True, timeout=180000)
 
         import datetime
+        # charged this month, as the test page invents it: 31.5 kWh every third day of the last 30, today 12.4 (so it depends on the date)
+        _td = datetime.date.today(); _m = sum(12.4 if i == 29 else 31.5 if i % 3 == 0 else 0 for i in range(30) if (_td - datetime.timedelta(days=29 - i)).month == _td.month)
+        MONTH_KWH = (f'{_m:.1f}'.replace('.', ',') if _m < 100 else str(round(_m))) + 'kWh'
         MONTH = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'][datetime.date.today().month - 1]
         T = r'\d\d:\d\d'
         print('1. Read-only, parked (800 x 640, a narrow card: tiles under the stage): zero service calls')
@@ -130,10 +134,12 @@ async def main(out):
         # real mouse clicks on every tag and in the middle of every tile and card
         for box in await pg.evaluate("() => [...window.__card.shadowRoot.querySelectorAll('.tag .pill, .info .cl, .info .tile, .info .card, .info .kpi')].map(e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }).filter(p => p[1] < innerHeight)"):
             await pg.mouse.click(box[0], box[1])
+        # the keyboard: Tab reaches the refresh button first (it is a real button), Enter presses it
         await pg.keyboard.press('Tab'); await pg.keyboard.press('Enter'); await pg.keyboard.press('Space')
         r = await pg.evaluate(POKE)
-        check('no service call after clicking and calling everything', r['calls'] == 0, r['calls'])
-        check('only the two recorder reads on the WebSocket, each at most once', all(t in WS_OK for t in r['ws']) and all(r['ws'].count(t) <= 1 for t in WS_OK), r['ws'])
+        calls = await pg.evaluate("() => window.__calls.map(c => c[0] + '.' + c[1] + ':' + (c[2].entity_id === window.__card._ent('battery')))")
+        check('no service call after clicking and calling everything, except the one refresh by keyboard', calls == ['homeassistant.update_entity:true'], calls)
+        check('only the two recorder reads on the WebSocket, each once more after the refresh', all(t in WS_OK for t in r['ws']) and all(r['ws'].count(t) <= 2 for t in WS_OK), r['ws'])
         check('no menu, no menu button, no dialog', not v['menu'] and not v['menubtn'] and not v['scrim'], v['cls'])
         check('tags are labels, not buttons', v['buttonsInTags'] == 0 and all(t and t['pill'] == 'DIV' for t in v['tags']), v['tags'])
         check('lock tag says "Verriegelt"', v['tags'][0]['small'] == 'Verriegelt' and not v['tags'][0]['warn'], v['tags'][0])
@@ -147,10 +153,10 @@ async def main(out):
         check('driver seat on automatic: "A" on its symbol only; each symbol says what it is when pointed at', [x['auto'] for x in v['chips']] == [True, False, False, False] and [x['title'] for x in v['chips']] == ['Fahrer: Aus', 'Beifahrer: Aus', 'Lenkrad: Aus', 'Entfrosten: Aus'], v['chips'])
         check('no rear seats while unavailable', not any(x['k'].startswith('seat_r') for x in v['chips']), v['chips'])
         check('a tile each: overheat protection with air conditioning (orange, it draws power), sentry mode off', [(x['k'], x['b'], x['sub'], x['tone']) for x in v['tiles']] == [('cop', 'Hitzeschutz', 'Mit Klimaanlage', 'warn'), ('sentry', 'Wächter', 'Aus', 'off')], v['tiles'])
-        check('charging card: charged today big, the last charge (today), this month', v['kp'].get('charging') == {'today': '12,4kWh|heute geladen', 'last': '34,0kWh|zuletzt · heute', 'month': '75,4kWh|' + MONTH}, v['kp'].get('charging'))
+        check('charging card: charged today big, the last charge (today), this month', v['kp'].get('charging') == {'today': '12,4kWh|heute geladen', 'last': '34,0kWh|zuletzt · heute', 'month': MONTH_KWH + '|' + MONTH}, v['kp'].get('charging'))
         check('charging card: cable, battery heater (off) and the limit under the battery bar', v['ft'] == {'cable': 'Nicht eingesteckt', 'heater': 'Batterieheizung aus', 'limit': 'Limit 100 %'}, v['ft'])
         dr = v['kp'].get('drive', {})
-        check('driving card: today 51 km, 17,7 kWh/100 km (normal), 1 % lost since parking, the last trip from the integration', dr.get('today') == '51km|heute gefahren' and dr.get('cons') == '17,7kWh/100 km|Verbrauch · normal' and re.fullmatch(r'−1%\|Standverlust seit ' + T, dr.get('idle', '')) is not None and v['trip'] == 'Letzte Fahrt 51 km · 50 min', (dr, v['trip']))
+        check('driving card: today 51 km, 17,7 kWh/100 km (normal), 0,6 kWh used while parked (from the range), the last trip from the integration', dr.get('today') == '51km|heute gefahren' and dr.get('cons') == '17,7kWh/100 km|Verbrauch · normal' and re.fullmatch(r'−0,6kWh\|im Stand seit ' + T, dr.get('idle', '')) is not None and v['trip'] == 'Letzte Fahrt 51 km · 50 min', (dr, v['trip']))
         check('the car\'s state under the header: online and as of when, odometer, software up to date', list(v['vl']) == ['status', 'odo', 'software'] and re.fullmatch(r'Online · Stand ' + T, v['vl']['status']) is not None and v['vl']['odo'] == '1.269 km' and v['vl']['software'] == 'Software 2026.38.200 · aktuell', v['vl'])
         check('nothing cut off', not v['cut'], v['cut'])
         check('every tag inside the card', v['pillsOut'] == 0, v['pillsOut'])
@@ -202,6 +208,8 @@ async def main(out):
         check('each of the two versions links to its own release notes', [l[1] for l in links] == [NOTES % '2026.38.200', NOTES % '2026.44.1'], links)
         check('person in the car: a pill under the shield', v['pills'] == ['person=Person im Auto!'], v['pills'])
         check('sentry mode on: its tile is red', [(x['sub'], x['tone']) for x in v['tiles'] if x['k'] == 'sentry'] == [('An', 'alarm')], v['tiles'])
+        pk = await pg.evaluate("() => [...window.__card.shadowRoot.querySelectorAll('.info .tile .pk')].map(e => e.closest('.tile').dataset.k + '=' + e.textContent)")
+        check('sentry mode on since the end of the drive: its tile says what the car used while parked, and for how long', pk == ['sentry=im Stand 0,6 kWh · 70 min'], pk)
         await shot(pg, 'ro_800x640_asleep'); await pg.close()
 
         print('5. No statistics / recorder refuses')
@@ -254,7 +262,7 @@ async def main(out):
         check('phone: tiles under the stage', 'narrow' in v['cls'] and 'stack' in v['cls'] and min(b['y'] for b in v['band']) >= v['stageH'], (v['cls'], v['band']))
         check('phone, all shut: no labels on the car (the tiles have it all), nothing cut off', v['tagsShown'] == [] and not v['cut'], (v['tagsShown'], v['cut']))
         dr, ch = v['kp'].get('drive', {}), v['kp'].get('charging', {})
-        check('phone: shorter words (no day, no time, kWh without /100 km)', dr.get('cons') == '17,7kWh|/100 km · normal' and dr.get('idle') == '−1%|Standverlust' and ch.get('last') == '34,0kWh|zuletzt' and v['trip'] == 'zuletzt 51 km · 50 min', (dr, ch, v['trip']))
+        check('phone: shorter words (no day, no time, kWh without /100 km)', dr.get('cons') == '17,7kWh|/100 km · normal' and dr.get('idle') == '−0,6kWh|im Stand' and ch.get('last') == '34,0kWh|zuletzt' and v['trip'] == 'zuletzt 51 km · 50 min', (dr, ch, v['trip']))
         check('phone: the climate tile with four symbols, two tiles beside each other, the shield', len(v['chips']) == 4 and len(v['tiles']) == 2 and v['cl'] and v['sum']['hero'], (v['chips'], v['tiles'], v['cl']))
         gb = await pg.evaluate("() => [...window.__card.shadowRoot.querySelectorAll('.info .tile')].map(e => Math.round(e.getBoundingClientRect().y))")
         check('phone: overheat protection and sentry mode side by side', len(gb) == 2 and gb[0] == gb[1], gb)
@@ -522,6 +530,44 @@ async def main(out):
         check('with the menu (not read-only) the map keeps clear of the menu and of the footer', m['on'] and m['rect'][2] <= m['menu'][0] and m['rect'][3] <= m['foot'][1] + 1 and inside(m['dot'], m['stage']), (m['rect'], m['menu'], m['foot']))
         await shot(pg, 'normal_1280x800_map'); await pg.close()
 
+        print('6e. Refresh button: Home Assistant asks the car again, never wakes it')
+        RF = """() => { const c = window.__card, b = c.shadowRoot.querySelector('.vl[data-k=status] .rf'), a = c._dataAge();
+          return { btn: !!b, spin: !!(b && b.classList.contains('spin')), title: b ? b.title : '', calls: window.__calls.slice(), ws: window.__ws.map(m => m.type),
+            toast: c.$.toast.classList.contains('show') ? c.$.toast.textContent : '', age: a ? +a : 0, batt: c._ent('battery') }; }"""
+        TAP = "() => window.__card.shadowRoot.querySelector('.vl[data-k=status] .rf').click()"
+        n = lambda r, t: r['ws'].count(t)
+        pg = await page(RO)
+        r0 = await pg.evaluate(RF)
+        check('the button is in the status line and says that it does not wake the car; no call before a tap', r0['btn'] and r0['title'] == 'Aktualisieren (weckt das Auto nicht)' and r0['calls'] == [], r0)
+        await pg.evaluate(TAP); await pg.wait_for_timeout(150)
+        spin = (await pg.evaluate(RF))['spin']
+        await pg.wait_for_timeout(1500)
+        r1 = await pg.evaluate(RF)
+        check('a tap: it turns while it waits, then exactly one call, homeassistant.update_entity on the battery sensor', spin and not r1['spin'] and r1['batt'].startswith('sensor.') and r1['calls'] == [['homeassistant', 'update_entity', {'entity_id': r1['batt']}]], (spin, r1['calls']))
+        check('"Daten aktualisiert", the time of the last reading moves on, the charging statistics and the drives are read again', r1['toast'] == 'Daten aktualisiert' and r1['age'] > r0['age'] and all(n(r1, t) == n(r0, t) + 1 for t in WS_OK), (r1['toast'], r0['age'], r1['age'], r0['ws'], r1['ws']))
+        await pg.evaluate(TAP); await pg.wait_for_timeout(700)
+        r2 = await pg.evaluate(RF)
+        check('a second tap within the minute: no call, says so', len(r2['calls']) == 1 and r2['toast'] == 'Gerade erst aktualisiert, in einer Minute wieder', (r2['calls'], r2['toast']))
+        g = await pg.evaluate("""async () => { const c = window.__card, lock = c._ent('lock'), n0 = window.__calls.length;
+          const a = await c._call('homeassistant', 'update_entity', { entity_id: lock }), b = await c._call('lock', 'unlock', { entity_id: lock }), d = await c._call('homeassistant', 'update_entity', {});
+          return [a, b, d, window.__calls.length - n0]; }""")
+        check('read-only still refuses everything else, also update_entity on any other entity', g == [False, False, False, 0], g)
+        await pg.close()
+        pg = await page(RO + '&asleep=1')
+        r0 = await pg.evaluate(RF); await pg.evaluate(TAP); await pg.wait_for_timeout(1700)
+        r1 = await pg.evaluate(RF)
+        check('asleep: the same one call, "Das Auto schläft und wurde nicht geweckt", the time of the last reading stays', r1['calls'] == [['homeassistant', 'update_entity', {'entity_id': r1['batt']}]] and r1['toast'] == 'Das Auto schläft und wurde nicht geweckt' and r1['age'] == r0['age'], (r1['calls'], r1['toast']))
+        await pg.close()
+        pg = await page(RO + '&refresh=0')
+        r = await pg.evaluate(RF)
+        check('refresh: false: no button', not r['btn'] and r['calls'] == [], r)
+        await pg.close()
+        pg = await page('integ=custom&lang=en&cfglang=de&theme=dark&h=640px&ro=1')
+        r = await pg.evaluate(RF)
+        g = await pg.evaluate("async () => { const c = window.__card; return [await c._call('homeassistant', 'update_entity', { entity_id: c._ent('battery') }), window.__calls.length]; }")
+        check('an integration whose poll was not checked (Tesla Custom): no button, and the call is refused', not r['btn'] and g == [False, 0], (r['btn'], g))
+        await pg.close()
+
         print('7. Without readonly')
         pg = await page(DE, 1280, 800)
         v = await pg.evaluate(LOOK)
@@ -573,7 +619,29 @@ async def main(out):
     got = json.loads(r.stdout or 'null') if r.returncode == 0 else r.stderr[-300:]
     # morning: 34 km on 40 km of rated range (450 km = 60 kWh) = 5.33 kWh = 15.7 kWh/100 km; with the night it was 23.5
     check('consumption: a night of sleep between two odometer records is not counted as driving', isinstance(got, dict) and got['km'] == 34 and 15 <= got['per100'] <= 16.5 and got['trip'] == 34 and got['min'] == 40, got)
-    check('nothing asks Home Assistant to refresh the car (update_entity)', not any('update_entity' in t for t in text.values()))
+    # parked after a drive: the range keeps sinking a little with every poll and the battery level jumps in whole percent;
+    # the consumption of the drive must stay as it was, and the energy lost while parked goes to Sentry Mode, which was on
+    JS2 = r"""
+      const { computeTrips } = await import(process.argv[1]);
+      const P = 600e3, d = new Date(); d.setHours(8, 40, 0, 0); const end = +d, s = (t, v) => ({ s: String(v), lu: t / 1000 });
+      const odo = [s(end - 5 * P, 100), s(end - 4 * P, 108), s(end - 3 * P, 115), s(end - 2 * P, 121), s(end - P, 126), s(end, 130)];
+      const range = [], batt = [];
+      const put = (t, r) => { range.push(s(t, r.toFixed(5))); batt.push(s(t, Math.round(r / 4.5))); };
+      for (let k = 6; k >= 0; k--) put(end - k * P, 250 + k * 50 / 6);          // the drive: 300 → 250 km of range
+      for (let k = 1; k <= 36; k++) put(end + k * P, 250 - k * 0.3);             // six hours parked, 0.3 km a poll
+      const sentry = [s(end - 6 * P, 'off'), s(end, 'on')];
+      const at = now => computeTrips({ odo, range: range.filter(x => x.lu * 1000 <= now), battery: batt.filter(x => x.lu * 1000 <= now), charging: [s(end - 9 * P, 'disconnected')], sentry }, now, 60);
+      const a = at(end + 2 * P), b = at(end + 36 * P);
+      console.log(JSON.stringify({ a: +(a.todayKwh / a.todayKm * 100).toFixed(2), b: +(b.todayKwh / b.todayKm * 100).toFixed(2), kwh: +b.idle.kwh.toFixed(2), sentry: +b.idle.on.sentry.kwh.toFixed(2), h: +(b.idle.on.sentry.ms / 3600e3).toFixed(1) }));
+    """
+    r = subprocess.run(['node', '--input-type=module', '-e', JS2, pathlib.Path(src, 'trips.js').resolve().as_uri()], capture_output=True, text=True)
+    got = json.loads(r.stdout or 'null') if r.returncode == 0 else r.stderr[-300:]
+    # 10.8 km of range ≈ 1.4 kWh while parked (450 km = 60 kWh), all of it with Sentry Mode on, for six hours
+    check('consumption of a past drive stays the same while the car stands (it changed with every poll before)', isinstance(got, dict) and got['a'] == got['b'], got)
+    check('energy lost while parked from the range (≈ 1.4 kWh), all of it while Sentry Mode was on, six hours', isinstance(got, dict) and 1.3 <= got['kwh'] <= 1.55 and got['sentry'] == got['kwh'] and got['h'] == 6.0, got)
+    card = text['card.js']
+    check('update_entity only in card.js, in the read-only guard of _call and in _refresh', [f for f, t in text.items() if 'update_entity' in t] == ['card.js'] and card.count("'update_entity'") == 2 and "if (this._readonly() && !refresh) return false;" in card, card.count("'update_entity'"))
+    check('the refresh only for integrations whose poll cannot wake the car (Tesla Fleet, Tessie)', "const REFRESH_PLATFORMS = ['tesla_fleet', 'tessie'];" in card)
     check('the only HTTP request is for map tiles (fetchWithAuth only in minimap.js, no fetch or XMLHttpRequest elsewhere)', [f for f, t in text.items() if 'fetchWithAuth' in t] == ['minimap.js'] and not any(re.search(r'\bfetch\(|XMLHttpRequest|sendBeacon|new WebSocket', t) for t in text.values()), [f for f, t in text.items() if re.search(r'fetchWithAuth|\bfetch\(|XMLHttpRequest', t)])
 
     print('\n' + ('ALL CHECKS PASSED' if not fails else f'{len(fails)} CHECK(S) FAILED: ' + '; '.join(fails)))

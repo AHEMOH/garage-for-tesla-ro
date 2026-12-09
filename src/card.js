@@ -9,7 +9,9 @@ import { ChargeStats } from './stats.js';
 import { TripStats } from './trips.js';
 import { MiniMap } from './minimap.js';
 
-export const VERSION = '1.6.0-ro.7';
+export const VERSION = '1.6.0-ro.8';
+const REFRESH_PLATFORMS = ['tesla_fleet', 'tessie'];   // their poll cannot wake the car (see _refreshTarget)
+const REFRESH_PAUSE = 60000;   // one refresh a minute at most
 // Fork of Garage for Tesla (Diogo Pires, MIT): its own element name, so both cards can be installed side by side
 const TAG = 'garage-for-tesla-ro-card';
 const modelInfo = key => MODELS[key] || MODELS[DEFAULT_MODEL];
@@ -115,6 +117,7 @@ class GarageForTeslaCard extends HTMLElement {
       status: $('.status'), temps: $('.temps'), vls: $('.vls'), alerts: $('.alerts'), tags: $('.tags'), odo: $('.odo'), shortcuts: $('.shortcuts'), tyres: $('.tyres'), menu: $('.menu'),
       scrim: $('.scrim'), toast: $('.toast'), foot: $('.foot'), scredit: $('.scredit'), info: $('.info'), hdr: $('.hdr') };
     this.$.scrim.querySelector('.no').onclick = () => this._closeConfirm(false);
+    this.$.vls.addEventListener('click', e => { if (e.target.closest && e.target.closest('.rf')) { e.preventDefault(); this._refresh(); } });   // the refresh button in the status line
     this.$.scrim.querySelector('.yes').onclick = () => this._closeConfirm(true);
     this.$.scrim.onclick = e => { if (e.target === this.$.scrim) this._closeConfirm(false); };
     this.$.scrim.addEventListener('keydown', e => { if (e.key === 'Escape') this._closeConfirm(false); });
@@ -482,6 +485,7 @@ class GarageForTeslaCard extends HTMLElement {
     if (/^h/.test(this._unit('time_to_full'))) m *= 60;
     return m;
   }
+  _hours(ms) { const m = Math.round(ms / 60000); return m >= 90 ? this._fmt(Math.round(m / 6) / 10, m >= 600 ? 0 : 1) + ' h' : m + ' min'; }   // 13 h, 2,5 h, 45 min
   _dur(m) { if (m == null) return ''; m = Math.round(m); const hh = Math.floor(m / 60), mm = m % 60; return hh ? `${hh} h ${String(mm).padStart(2, '0')} min` : `${mm} min`; }
 
   _renderHeader() {
@@ -568,7 +572,8 @@ class GarageForTeslaCard extends HTMLElement {
   // true = something appeared, went away or changed its size (the layout has to be redone: the car, the labels and the map move)
   _renderInfo() {
     if (!this._infoOn) return false;
-    if (this._infoEls.some(x => x.s === 'drive')) this._tripStats.poll(this._hass, { odo: this._ent('odometer'), range: this._ent('range'), battery: this._ent('battery'), charging: this._ent('charging') }, this._cap(), () => { if (this._built && this._hass) this._render(); });
+    if (this._infoEls.some(x => x.s === 'drive' || x.s === 'climate')) this._tripStats.poll(this._hass, { odo: this._ent('odometer'), range: this._ent('range'), battery: this._ent('battery'), charging: this._ent('charging'),
+      sentry: this._ent('sentry') || this._ent('ro_sentry'), climate: this._ent('climate') || this._ent('ro_climate'), cop: this._ent('cop_active') }, this._cap(), () => { if (this._built && this._hass) this._render(); });
     if (this._infoEls.some(x => x.s === 'charging')) this._stats.poll(this._hass, this._ent('energy_added'), () => { if (this._built && this._hass) this._render(); });
     const size = () => this._infoEls.map(x => x.el.offsetWidth + 'x' + x.el.offsetHeight).join() + '|' + this.$.hdr.offsetHeight;
     let changed = false, touched = false;
@@ -894,13 +899,37 @@ class GarageForTeslaCard extends HTMLElement {
       : await this._call('climate', 'set_hvac_mode', { entity_id: id, hvac_mode: on ? 'off' : mode }, k);
     if (!ok) { delete this._optim[k]; this._render(); } // o comando falhou: volta ao estado anterior
   }
-  // The only place where the card calls a Home Assistant service. Read-only stops here, whatever the caller was.
+  // The only place where the card calls a Home Assistant service. Read-only stops here, whatever the caller was,
+  // with one exception: the refresh button may ask Home Assistant to poll the car (see _refreshTarget).
   async _call(domain, service, data, key) {
-    if (this._readonly()) return false;
+    const refresh = domain === 'homeassistant' && service === 'update_entity' && !!data && !!data.entity_id && data.entity_id === this._refreshTarget();
+    if (this._readonly() && !refresh) return false;
     if (key) { this._busy.add(key); this._render(); }
     try { await this._hass.callService(domain, service, data); return true; }
     catch (e) { this._toast(this._t('failed') + (e && e.message ? ': ' + e.message : '')); return false; }
     finally { if (key) { this._busy.delete(key); this._render(); } }
+  }
+  // Refresh: Home Assistant polls the car once more, as it does by itself every 10 minutes, and the card reads the
+  // history again. Only for integrations whose poll cannot wake the car (Home Assistant's own code, checked for 2026.12):
+  //   tesla_fleet: a free call asks whether the car is online; vehicle data are fetched only then (asleep stays asleep)
+  //   tessie:      Tessie's cached state (use_cache=True), Tessie itself never wakes the car for it
+  // Other integrations get no button. The target is one entity of the car's vehicle-data coordinator.
+  _refreshTarget() {
+    if (this._config.refresh === false || !this._hass) return null;
+    for (const k of ['battery', 'online', 'odometer']) {
+      const id = this._ent(k), e = id && this._hass.entities && this._hass.entities[id];
+      if (e && REFRESH_PLATFORMS.includes(e.platform)) return id;
+    }
+    return null;
+  }
+  async _refresh() {
+    const id = this._refreshTarget(); if (!id || this._refreshing) return;
+    if (Date.now() - (this._refreshAt || 0) < REFRESH_PAUSE) { this._toast(this._t('i_refresh_wait')); return; }
+    this._refreshAt = Date.now(); this._refreshing = true; this._render();
+    const ok = await this._call('homeassistant', 'update_entity', { entity_id: id });
+    this._stats._at = 0; this._tripStats._at = 0;   // charged today and the drives: read again with what just came in
+    this._refreshing = false; this._render();
+    if (ok) { const on = this._ok('online'); this._toast(this._t(on && on.state !== 'on' ? 'i_refresh_asleep' : 'i_refreshed')); }
   }
   _confirm(a, fn) {
     if (this._readonly()) return;

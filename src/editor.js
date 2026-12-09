@@ -35,6 +35,7 @@ class GarageForTeslaCardEditor extends HTMLElement {
       ...(ro ? [
         { name: 'info', selector: { select: { multiple: true, mode: 'list', options: INFO_SECTIONS.map(s => ({ value: s, label: this._tr(INFO_TITLES[s]) })) } } },
         { name: 'release_notes', selector: { boolean: {} } },
+        { name: 'refresh', selector: { boolean: {} } },
         { name: 'tags', selector: { select: { mode: 'dropdown', options: ['auto', 'always', 'alerts', 'none'].map(k => ({ value: k, label: this._tr('tg_' + k) })) } } },
         { name: 'scale', selector: { number: { min: 0.7, max: 2, step: 0.05, mode: 'box' } } },
         { name: 'battery_kwh', selector: { number: { min: 20, max: 200, step: 0.5, mode: 'box', unit_of_measurement: 'kWh' } } },
@@ -86,6 +87,7 @@ class GarageForTeslaCardEditor extends HTMLElement {
         if (cfg.map_destination !== false) delete cfg.map_destination;
         if (cfg.map_position === 'bottom-right') delete cfg.map_position;
         if (cfg.release_notes !== false || !cfg.readonly) delete cfg.release_notes;   // on is the default
+        if (cfg.refresh !== false || !cfg.readonly) delete cfg.refresh;
         if (cfg.tags === 'auto' || !cfg.readonly) delete cfg.tags;
         if (!cfg.readonly || !(+cfg.scale > 0)) delete cfg.scale;
         delete cfg.info_position;   // gone in 1.6.0-ro.7: the layout follows from the width of the card
@@ -98,7 +100,7 @@ class GarageForTeslaCardEditor extends HTMLElement {
     const h = this._hass, dev = this._config.device_id || findTeslaVehicle(h), found = detectEntities(h, dev);
     const data = Object.assign({ car_model: 'model3_highland', color: 'pearl_white', interior: 'white', theme: 'auto', charger: 'plugged', feedback: true, readonly: false, language: 'auto' }, this._config);
     if (data.readonly && data.info == null) data.info = INFO_SECTIONS.slice();
-    data.map = data.map === true; data.release_notes = data.release_notes !== false; data.map_address = data.map_address !== false; data.map_destination = data.map_destination !== false; if (!data.tags) data.tags = 'auto';
+    data.map = data.map === true; data.release_notes = data.release_notes !== false; data.refresh = data.refresh !== false; data.map_address = data.map_address !== false; data.map_destination = data.map_destination !== false; if (!data.tags) data.tags = 'auto';
     if (!data.map_position) data.map_position = 'bottom-right';
     if (!data.shortcuts) data.shortcuts = DEFAULT_SHORTCUTS.filter(k => found[k]);
     if (data.menu) data.menu = data.menu.filter(k => !TAG_KEYS.includes(k) && (k === 'climate' || !data.shortcuts.includes(k)));
