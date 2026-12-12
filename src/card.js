@@ -7,9 +7,10 @@ import { REPO, client, feedbackUrl } from './feedback.js';
 import { INFO_SECTIONS, INFO_TITLES, INFO_HEADER, infoHtml } from './info.js';
 import { ChargeStats } from './stats.js';
 import { TripStats } from './trips.js';
+import { LastKnown } from './lastknown.js';
 import { MiniMap } from './minimap.js';
 
-export const VERSION = '1.6.0-ro.9';
+export const VERSION = '1.6.0-ro.10';
 const REFRESH_PLATFORMS = ['tesla_fleet', 'tessie'];   // their poll cannot wake the car (see _refreshTarget)
 const REFRESH_PAUSE = 60000;   // one refresh a minute at most
 // Fork of Garage for Tesla (Diogo Pires, MIT): its own element name, so both cards can be installed side by side
@@ -50,7 +51,7 @@ class GarageForTeslaCard extends HTMLElement {
   static getConfigElement() { return document.createElement(TAG + '-editor'); }
   static getStubConfig(hass) { const id = findTeslaVehicle(hass); return id ? { device_id: id, color: 'pearl_white' } : { color: 'pearl_white' }; }
 
-  constructor() { super(); this.attachShadow({ mode: 'open' }); this._rows = []; this._busy = new Set(); this._optim = {}; this._seatMode = {}; this._infoEls = []; this._stats = new ChargeStats(); this._tripStats = new TripStats(); }   // _seatMode: bancos com ventilação, 'heat' ou 'cool' (o que acontece ao escolher um nível)
+  constructor() { super(); this.attachShadow({ mode: 'open' }); this._rows = []; this._busy = new Set(); this._optim = {}; this._seatMode = {}; this._infoEls = []; this._stats = new ChargeStats(); this._tripStats = new TripStats(); this._last = new LastKnown(); }   // _seatMode: bancos com ventilação, 'heat' ou 'cool' (o que acontece ao escolher um nível)
 
   setConfig(config) {
     if (!config) throw new Error('Invalid configuration');
@@ -328,10 +329,13 @@ class GarageForTeslaCard extends HTMLElement {
   // ---------- dados ----------
   _ent(key) { const o = this._config.entities && this._config.entities[key]; return o || this._map[key]; }
   _st(key) {
-    const id = this._ent(key), s = id ? this._hass.states[id] : undefined, o = this._optim[key];
-    // Tesla Fleet after a restart of Home Assistant, car asleep: no vehicle data until the car wakes up, and the frunk
-    // and the trunk then say "open" (a missing value counts as "not closed"). Without data they are unknown, not open.
-    if (s && (key === 'frunk' || key === 'trunk') && s.state === 'open' && this._noData()) return { ...s, state: 'unknown' };
+    const id = this._ent(key), o = this._optim[key], lk = this._lk();
+    // while the car's data are missing: the last known state from the recorder (see _lk)
+    const s = id ? (lk && lk.states[id]) || this._hass.states[id] : undefined;
+    // Tesla Fleet after a restart of Home Assistant, car asleep: no vehicle data until the car wakes up, yet some entities
+    // say something: frunk and trunk "open", the charge port "closed" (a missing value counts as "not closed" or "closed").
+    // Without data every value of the car is unknown, unless the recorder knows it from before.
+    if (s && !s.lastKnown && !BAD.has(s.state) && this._noData() && this._carEnt(id)) return { ...s, state: 'unknown' };
     if (!o || !s) return s;
     // estado pedido pelo utilizador enquanto o HA não confirma (a Tesla Custom só lê o carro de 11 em 11 min, issue #1)
     const confirmed = o.on ? s.state !== 'off' && !BAD.has(s.state) : s.state === 'off';
@@ -341,6 +345,19 @@ class GarageForTeslaCard extends HTMLElement {
   _ok(key) { const s = this._st(key); return s && !BAD.has(s.state) ? s : null; }
   // the car's data are missing: its lock has no state (Tesla Fleet right after a restart of HA while the car sleeps)
   _noData() { const id = this._ent('lock'), l = id && this._hass.states[id]; return !!l && BAD.has(l.state); }
+  // The car's data are missing (Tesla Fleet after a restart of Home Assistant, until the car wakes up by itself): the
+  // card shows what the car last reported, from Home Assistant's recorder, and says so. last_known: false turns it off.
+  // Returns { states, gap, asof } or null; it ends as soon as the lock has a state again.
+  // one of the car's own entities: of the lock's integration, on the lock's device (not a wallbox, not TeslaMate)
+  _carEnt(id) { const E = this._hass.entities || {}, l = E[this._ent('lock')], e = E[id]; return !!(l && e && e.device_id === l.device_id && e.platform === l.platform); }
+  _lk() { return this._config.last_known !== false && this._noData() && this._last.data ? this._last.data : null; }
+  _pollLast() {
+    if (this._config.last_known === false || !this._noData()) { this._last.data = null; return; }
+    const h = this._hass, lock = this._ent('lock'), e = h.entities && h.entities[lock];
+    // the car's own entities: those of the lock's integration on the lock's device
+    const ids = e ? Object.keys(h.entities).filter(id => this._carEnt(id) && h.states[id]) : [];
+    this._last.poll(h, lock, ids, [this._ent('range'), this._ent('battery')], () => { if (this._built && this._hass) this._render(); });
+  }
   _num(key) { const s = this._ok(key); const n = s ? parseFloat(s.state) : NaN; return isNaN(n) ? null : n; }
   _unit(key) { const s = this._st(key); return (s && s.attributes.unit_of_measurement) || ''; }
   // language option (en, de, pt): texts and number format; without it the card follows Home Assistant
@@ -359,6 +376,7 @@ class GarageForTeslaCard extends HTMLElement {
   _targetTemp() { const s = this._ok('climate'), a = s && s.attributes.temperature; return a != null && !isNaN(+a) ? +a : this._num('temp_set'); }
   // newest update among the car's own readings: the "as of" time of the info panel (the card never wakes the car to refresh)
   _dataAge() {
+    if (this._noData()) { const lk = this._lk(); return lk ? lk.asof || lk.gap : null; }   // what is there now came with the gap
     let max = 0;
     for (const [k, id] of Object.entries(this._map || {})) {
       if (k === 'online' || !/^(sensor|binary_sensor)\./.test(id)) continue;
@@ -387,8 +405,10 @@ class GarageForTeslaCard extends HTMLElement {
       const m = detectEntities(h, tm);
       for (const k of Object.keys(m)) if (SLOTS[k].kind === 'info') this._map[k] = m[k];
     }
+    this._pollLast();
     const dark = this._dark(), paint = this._paint(), bg = bgFor(paint, dark), r = this.$.root;
     r.classList.toggle('dark', dark); r.classList.toggle('light', !dark); r.classList.toggle('ro', this._readonly());
+    r.classList.toggle('lk', !!this._lk());   // the values shown are the last known ones (see _lk)
     r.style.setProperty('--center', bg.center); r.style.setProperty('--mid', bg.mid); r.style.setProperty('--edge', bg.edge);
     this.$.stage.classList.toggle('vivid', !!bg.vivid);
     if (this._scene && !this._scene.failed) { this._scene.setTheme(dark); this._scene.setPaint(paint); this._scene.setInterior(c.interior === 'black' ? 'black' : 'white'); this._scene.setFloorVivid && this._scene.setFloorVivid(!dark && !!bg.vivid); }
@@ -635,8 +655,8 @@ class GarageForTeslaCard extends HTMLElement {
         b.textContent = (ci.power != null ? this._fmt(ci.power, ci.power < 10 ? 1 : 0) + ' ' + ci.powerU : this._t('charging_s'));
         sm.textContent = '';   // só a potência: o tempo que falta já está no cabeçalho
       } else if (ci.plugged) { b.textContent = this._t(ci.complete ? 'complete' : 'plugged'); sm.textContent = this._t('charge_port'); }
-      else if (this._ent('charge_port')) { const p = this._ok('charge_port'); b.textContent = this._t('charge_port'); sm.textContent = this._t(p && p.state === 'open' ? 'open' : 'closed'); }
-      else { const p = this._ok('ro_port'); b.textContent = this._t('charge_port'); sm.textContent = this._t(p && p.state === 'on' ? 'open' : 'closed'); }   // só leitura (TeslaMate): diz como está, não oferece abrir
+      else if (this._ent('charge_port')) { const p = this._ok('charge_port'); b.textContent = this._t('charge_port'); sm.textContent = p ? this._t(p.state === 'open' ? 'open' : 'closed') : ''; }   // unknown: no state rather than "closed"
+      else { const p = this._ok('ro_port'); b.textContent = this._t('charge_port'); sm.textContent = p ? this._t(p.state === 'on' ? 'open' : 'closed') : ''; }   // só leitura (TeslaMate): diz como está, não oferece abrir
     } });
   }
   _placeTags() {
@@ -927,7 +947,7 @@ class GarageForTeslaCard extends HTMLElement {
     const ok = await this._call('homeassistant', 'update_entity', { entity_id: id });
     this._stats._at = 0; this._tripStats._at = 0;   // charged today and the drives: read again with what just came in
     this._refreshing = false; this._render();
-    if (ok) { const on = this._ok('online'); this._toast(this._t(on && on.state !== 'on' ? 'i_refresh_asleep' : 'i_refreshed')); }
+    if (ok) { const on = this._ok('online'); this._toast(this._t(this._noData() ? 'i_refresh_nodata' : on && on.state !== 'on' ? 'i_refresh_asleep' : 'i_refreshed')); }
   }
   _confirm(a, fn) {
     if (this._readonly()) return;

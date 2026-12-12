@@ -14,7 +14,7 @@ Checks (exit code 1 if one fails):
   5. Layout: on a wide card (tablet) everything over the stage, nothing scrolls, the map on the right; on a narrow card
      (phone) the tiles under the stage, the page scrolls (vertical swipes scroll, sideways ones turn the car).
   6. Without readonly the card still has its menu and still sends commands; with an empty menu the panel is gone.
-  7. Source: callService exists once (in _call), callWS only in src/stats.js and src/trips.js.
+  7. Source: callService exists once (in _call), callWS only in src/stats.js, src/trips.js and src/lastknown.js.
 Screenshots of the main states are written to output_dir."""
 import sys, os, re, asyncio
 from playwright.async_api import async_playwright
@@ -374,6 +374,37 @@ async def main(out):
         v = await pg.evaluate(PARTS)
         check('with data an open frunk is still shown open', v['parts']['frunk'] == 40, v['parts'])
         await pg.close()
+
+        print('1c. The same after a restart, with the recorder: the last known state, and that it is one')
+        GAPQ = """() => { const c = window.__card, lock = c._ent('lock');
+          return window.__ws.filter(m => m.type === 'history/history_during_period' && m.entity_ids.includes(lock)).map(m => (m.minimal_response ? 'when' : 'states') + ':' + m.entity_ids.length); }"""
+        pg = await page(RO + '&lk=1', wait=5000)
+        v = await pg.evaluate(PARTS); w = await pg.evaluate(LOOK); g = await pg.evaluate(GAPQ)
+        asof = await pg.evaluate("() => { const d = new Date(Date.now() - 10 * 60000); return d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); }")
+        check('status line: no live data, as of the last reading before the restart, with the refresh button', w['vl'].get('status') == 'Keine Live-Daten · Stand ' + asof and await pg.evaluate("() => !!window.__card.shadowRoot.querySelector('.vl[data-k=status] .rf')"), (w['vl'], asof))
+        check('the shield as it was: all closed and locked; the values paler', (w['sum'] or {}).get('text') == 'Alles zu und verriegelt' and ' lk' in ' ' + w['cls'], (w['sum'], w['cls']))
+        check('frunk and trunk shut (not the "open" of the missing data), the lock label says locked', v['parts']['frunk'] == 0 and v['parts']['trunk'] == 0 and w['tags'][0]['small'] == 'Verriegelt' and w['tags'][1]['small'] == 'Geschlossen', (v['parts'], w['tags']))
+        check('battery, odometer, software and climate from before', w['vl'].get('odo') == '1.269 km' and w['vl'].get('software', '').startswith('Software 2026.38.200') and w['cl'] is not None and w['cl']['big'].startswith('6') and [x['k'] for x in w['tiles']] == ['cop', 'sentry'], (w['vl'], w['cl'], w['tiles']))
+        check('two reads of the recorder for it: when the data went missing, then every entity of the car at that moment', len(g) == 2 and g[0] == 'when:3' and g[1].startswith('states:') and int(g[1][7:]) >= 60, g)
+        await pg.evaluate("() => window.__set('sensor.kilometerzahler', null)"); await pg.wait_for_timeout(800)
+        g2 = await pg.evaluate(GAPQ); c0 = await pg.evaluate('() => window.__calls.length')
+        check('asked once per gap, not on every update; no service call', g2 == g and c0 == 0, (g2, c0))
+        await pg.evaluate("() => window.__set(window.__card._ent('lock'), 'locked')"); await pg.wait_for_timeout(800)
+        w = await pg.evaluate(LOOK)
+        check('the lock has a state again: live, the status line as usual, not paler', 'Keine' not in w['vl'].get('status', '') and ' lk' not in ' ' + w['cls'], (w['vl'], w['cls']))
+        await pg.close()
+        pg = await page(RO + '&lk=1&hist=0', wait=5000)
+        v = await pg.evaluate(PARTS); w = await pg.evaluate(LOOK)
+        check('no history: "Keine Daten vom Auto" with the refresh button, the shield says the state is unknown', w['vl'].get('status') == 'Keine Daten vom Auto' and (w['sum'] or {}).get('text') == 'Zustand unbekannt, bis sich das Auto meldet', (w['vl'], w['sum']))
+        check('no value of the car from the missing data: frunk, trunk and charge port without a state', v['parts']['frunk'] == 0 and v['parts']['trunk'] == 0 and [x['small'] for x in w['tags']] == ['', '', '', ''], w['tags'])
+        await pg.evaluate("() => window.__card.shadowRoot.querySelector('.vl[data-k=status] .rf').click()"); await pg.wait_for_timeout(1700)
+        r = await pg.evaluate("() => ({ calls: window.__calls.length, toast: window.__card.$.toast.textContent })")
+        check('refresh while the car has no data: one call, and it says why nothing changed', r == {'calls': 1, 'toast': 'Noch keine Daten: Das Auto schläft und meldet sich, sobald es aufwacht'}, r)
+        await pg.close()
+        pg = await page(RO + '&lk=1&lastknown=0', wait=4000)
+        w = await pg.evaluate(LOOK); g = await pg.evaluate(GAPQ)
+        check('last_known: false: no query for it, "Keine Daten vom Auto"', g == [] and w['vl'].get('status') == 'Keine Daten vom Auto', (g, w['vl']))
+        await pg.close()
         pg = await page(RO, wait=4000)
         v = await pg.evaluate(PARTS)
         check('all shut: no courtesy light, no zoom', v['light'] == 0 and v['zoom'] == 0 and set(v['parts'].values()) == {0}, v)
@@ -599,7 +630,7 @@ async def main(out):
     src = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src')
     text = {f: open(os.path.join(src, f), encoding='utf-8').read() for f in os.listdir(src) if f.endswith('.js')}
     check('callService exists once, in _call', sum(len(re.findall(r'callService', t)) for t in text.values()) == 1 and 'async _call(' in text['card.js'].split('callService')[0][-400:])
-    check('callWS only in stats.js and trips.js', sorted(f for f, t in text.items() if 'callWS' in t) == ['stats.js', 'trips.js'], [f for f, t in text.items() if 'callWS' in t])
+    check('callWS only in lastknown.js, stats.js and trips.js', sorted(f for f, t in text.items() if 'callWS' in t) == ['lastknown.js', 'stats.js', 'trips.js'], [f for f, t in text.items() if 'callWS' in t])
     ws = sorted(set(re.findall(r"type: '([a-z_/]+)'", text['stats.js'] + text['trips.js'])))
     check('and they send nothing but the two recorder reads', ws == sorted(WS_OK), ws)
     # the drive figures with a night in between: the odometer is recorded only when it changes, so its last record before

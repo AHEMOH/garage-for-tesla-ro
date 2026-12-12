@@ -21,6 +21,8 @@ const foot = items => items.length ? `<div class="ft">${items.map(x => `<span cl
 // ---------- security: the shield ----------
 function security(c) {
   const t = k => c._t(k), bad = [], known = [];
+  // no data from the car and nothing known from before: say so rather than "all closed" from values that are missing
+  if (c._noData() && !c._lk()) return `<div class="isum hero none" title="${esc(t('i_gap_tip'))}">${icon('mdi:shield-off-outline')}<span>${esc(t('i_nodata_sum'))}</span></div>`;
   const lk = c._ent('lock') ? c._ok('lock') : null, rl = !c._ent('lock') && c._ok('ro_locked');   // TeslaMate: on = unlocked
   if (lk || rl) { known.push('lock'); if (lk ? lk.state !== 'locked' : rl.state === 'on') bad.push(t('unlocked')); }
   const group = (label, items, fallback) => {
@@ -171,10 +173,13 @@ function vehicle(c) {
   const dot = ' <span class="dotsep">·</span> ';
   // how old the values are: the car sleeps most of the time and the card never wakes it
   const age = c._dataAge(), on = c._ok('online'), rs = c._ok('ro_state');
-  const st = on ? t(on.state === 'on' ? 'i_online' : 'asleep') : rs ? c._fs(rs) : '';
+  // no data from the car (after a restart of Home Assistant, until it wakes up): the last known state, or nothing
+  const gap = c._noData(), lk = gap && c._lk();
+  const st = gap ? t(lk ? 'i_nolive' : 'i_nodata') : on ? t(on.state === 'on' ? 'i_online' : 'asleep') : rs ? c._fs(rs) : '';
   // the refresh button: Home Assistant asks the car again without waking it (only where that is sure, see the card)
   const rf = c._refreshTarget() ? `<button class="rf${c._refreshing ? ' spin' : ''}" data-k="refresh" title="${esc(t('i_refresh'))}" aria-label="${esc(t('i_refresh'))}">${icon('mdi:refresh')}</button>` : '';
-  if (st || age) line('status', on && on.state !== 'on' ? 'mdi:sleep' : 'mdi:cloud-check-outline', [st ? `<b>${esc(st)}</b>` : '', age ? esc(t('i_asof') + ' ' + c._time(age)) : ''].filter(Boolean).join(dot), '', rf);
+  const ic = gap ? 'mdi:cloud-off-outline' : on && on.state !== 'on' ? 'mdi:sleep' : 'mdi:cloud-check-outline';
+  if (st || age || rf) line('status', ic, [st ? `<b${gap ? ` title="${esc(t('i_gap_tip'))}"` : ''}>${esc(st)}</b>` : '', age ? esc(t('i_asof') + ' ' + c._time(age)) : ''].filter(Boolean).join(dot), gap ? 'gap' : '', rf);
   const od = c._num('odometer'); if (od != null) line('odo', 'mdi:counter', esc(c._fmt(od, 0) + ' ' + (c._unit('odometer') || 'km')));
   const up = c._ok('update');
   if (up) {

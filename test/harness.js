@@ -292,7 +292,7 @@ const mkFleetDE = () => {
 };
 const FLEET_DE = () => INTEG === 'fleet_de';
 
-const states = {}, entities = {};
+const states = {}, entities = {}, BEFORE = {}, GAP_AT = Date.now() - 5 * 60000;
 // ?age=minutes: how long ago the car last reported (default 4 min, asleep 133 min)
 const stamp = () => new Date(Date.now() - (+q.get('age') || (q.get('asleep') ? 133 : 4)) * 60000).toISOString();
 function setup() {   // (re)cria as entidades da integração escolhida
@@ -301,6 +301,17 @@ function setup() {   // (re)cria as entidades da integração escolhida
   if (INTEG !== 'teslamate') for (const [id, tk, st, attrs] of (FLEET_DE() ? mkFleetDE() : mkE())) {
     states[id] = { entity_id: id, state: st, attributes: attrs, last_changed: at, last_updated: at };
     entities[id] = { entity_id: id, device_id: DEV, translation_key: tk, platform: CUSTOM ? 'tesla_custom' : INTEG === 'fleet_tm' || FLEET_DE() ? 'tesla_fleet' : 'tessie' };
+  }
+  // ?lk=1: Tesla Fleet five minutes after a restart of Home Assistant, car asleep. Every value of the car is "unknown",
+  // except frunk and trunk ("open": a missing value counts as not closed) and the charge port ("closed"); the recorder
+  // still has the states from before (see history)
+  for (const k in BEFORE) delete BEFORE[k];
+  if (q.get('lk')) for (const id of Object.keys(states)) {
+    if (entities[id].device_id !== DEV) continue;
+    BEFORE[id] = states[id];
+    const tk = entities[id].translation_key, st = tk === 'vehicle_state_ft' || tk === 'vehicle_state_rt' ? 'open' : tk === 'charge_state_charge_port_door_open' ? 'closed' : 'unknown';
+    const t = new Date(GAP_AT).toISOString(), a = { ...states[id].attributes }; delete a.latitude; delete a.longitude; delete a.installed_version; delete a.latest_version;
+    states[id] = { ...states[id], state: st, attributes: a, last_changed: t, last_updated: t };
   }
   if (INTEG === 'teslamate' || INTEG === 'fleet_tm') for (const [id, st, attrs] of mkTM()) {
     states[id] = { entity_id: id, state: st, attributes: attrs, last_changed: '', last_updated: '' };
@@ -314,7 +325,7 @@ const wsLog = []; window.__ws = wsLog;
 async function callWS(msg) {
   wsLog.push(msg);
   if (q.get('statsfail')) throw new Error('recorder not loaded');
-  if (msg.type === 'history/history_during_period') return history(msg);
+  if (msg.type === 'history/history_during_period') return q.get('lk') ? gapHistory(msg) : history(msg);
   if (msg.type !== 'recorder/statistics_during_period') throw new Error('Unknown command: ' + msg.type);
   if (q.get('stats') === '0') return {};
   const d = new Date(), day0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), out = {};
@@ -328,6 +339,18 @@ async function callWS(msg) {
 // yesterday a 28 km trip, then a charge to 80 %; today, two hours ago, 51 km (rated range 4.47 km per %, so with 60 kWh
 // that is about 17.8 kWh/100 km), and since then 1 % lost while parked. ?hist=0: nothing recorded.
 const TODAY_KM = 51;
+// ?lk=1: the history as the recorder has it after the restart: each value until GAP_AT, then "unknown"; the lock was
+// locked before. A query for one moment (the last known state) gets every entity's state from before the restart.
+function gapHistory(msg) {
+  if (q.get('hist') === '0') return {};
+  const s = Date.parse(msg.start_time), e = msg.end_time ? Date.parse(msg.end_time) : Date.now();
+  if (e - s < 5000) return Object.fromEntries(msg.entity_ids.filter(id => BEFORE[id]).map(id => [id, [{ s: BEFORE[id].state, a: BEFORE[id].attributes, lu: s / 1000 }]]));
+  const out = history(msg), gap = GAP_AT / 1000;
+  for (const id of Object.keys(out)) out[id] = [...out[id].filter(x => x.lu < gap), { s: 'unknown', lu: gap }];
+  const lock = msg.entity_ids.find(id => entities[id] && entities[id].translation_key === 'vehicle_state_locked');
+  if (lock) out[lock] = [{ s: 'locked', lu: (Date.now() - 40 * 3600000) / 1000 }, { s: 'unknown', lu: gap }];
+  return out;
+}
 function history(msg) {
   if (q.get('hist') === '0') return {};
   const now = Date.now(), H = 3600000, ev = [];   // [time, odometer, battery %, charging]
@@ -489,7 +512,7 @@ const tmCfg = () => INTEG === 'fleet_tm' ? { teslamate_device_id: TM } : {};
 card.setConfig({ car_model: MODEL, color: q.get('color') || 'pearl_white', interior: q.get('int') || 'white', theme: q.get('theme') || 'auto', ...extra, ...(q.get('wc') ? { charger: q.get('wc') } : {}), ...tmCfg(), ...(q.get('fb') === '0' ? { feedback: false } : {}), ...(q.get('nocar') ? { device_id: 'none' } : {}), ...(q.get('h') ? { height: q.get('h') } : {}),
   // ?ro=1 read-only · ?info=security,charging (or none) · ?ip=side|bottom · ?cfglang=de (the card's own language option) · ?nomenu=1 no controls at all
   ...(q.get('ro') ? { readonly: true } : {}), ...(q.get('info') ? { info: q.get('info') === 'none' ? false : q.get('info').split(',') } : {}),
-  ...(q.get('cfglang') ? { language: q.get('cfglang') } : {}), ...(q.get('nomenu') ? { menu: [], shortcuts: [] } : {}), ...(q.get('fps') ? { fps: +q.get('fps') } : {}), ...(q.get('refresh') === '0' ? { refresh: false } : {}),
+  ...(q.get('cfglang') ? { language: q.get('cfglang') } : {}), ...(q.get('nomenu') ? { menu: [], shortcuts: [] } : {}), ...(q.get('fps') ? { fps: +q.get('fps') } : {}), ...(q.get('refresh') === '0' ? { refresh: false } : {}), ...(q.get('lastknown') === '0' ? { last_known: false } : {}),
   ...(q.get('plate') ? { plate: q.get('plate'), plate_country: q.get('platec') || '' } : {}),   // ?plate=GF%20T%202026E&platec=D
   // mini-map: ?map=0|1 (default: on in read-only mode) · ?mappos=bottom-left · ?mapspan=800 (metres)
   ...(q.get('tags') ? { tags: q.get('tags') } : {}), ...(q.get('scale') ? { scale: +q.get('scale') } : {}),   // ?tags=alerts|always|none, ?scale=1.3

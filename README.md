@@ -75,6 +75,8 @@ The time of the last reading is the newest change among the car's sensors. A sle
 
 Other integrations get no button, because it is not checked there that a poll cannot wake the car. At most one refresh a minute. Technically it is `homeassistant.update_entity` on one sensor of the car; in read-only mode this is the only service the card may call, and only for that one entity. `refresh: false` removes the button.
 
+**After a restart of Home Assistant** Tesla Fleet has no data from a sleeping car until the car wakes up by itself: every value is "unknown", the frunk and the trunk even say "open", and the refresh button cannot change that (the integration only asks whether the car is online). The card then shows the **last known state** from Home Assistant's history, the moment before the data went missing: locked, closed, battery, climate, location and so on, as the car last reported them. The status line says so ("No live data · as of 18:04", with the time of the car's last reading) and the shield and the climate tiles are a little paler. As soon as the car reports again everything is live. Two read-only queries of the recorder, once per gap; nothing reaches the car. Without any history (recorder off) the card says "No data from the car" and shows no value of the car rather than wrong ones. `last_known: false` turns it off.
+
 The **software version** (and the version of a waiting update) is a link: a tap opens the release notes of that version on [Not a Tesla App](https://www.notateslaapp.com/software-updates/history/) in a new tab (in English). Home Assistant itself only knows the version number; the Tesla integrations deliver no release notes. If an integration does name a page of its own (`release_url` of the update entity), that page is opened instead. It is a plain link: nothing is loaded from that site until you tap it. `release_notes: false` turns the version back into plain text, for example on a kiosk tablet without a way back.
 
 | Charging | Something open |
@@ -218,6 +220,7 @@ info: [security, climate, charging, drive, vehicle]   # read-only: sections of t
 battery_kwh: 60                      # read-only, optional: usable battery for the consumption estimate
 release_notes: true                  # read-only: the software version links to its release notes; false = plain text
 refresh: true                        # read-only: refresh button in the status line (Tesla Fleet, Tessie; never wakes the car); false = none
+last_known: true                     # read-only: while the car has no data (after a restart of HA), its last known state from the history; false = off
 tags: auto                           # read-only: labels on the car: auto (all; on a phone only what is open, unlocked or plugged in), always, alerts, none
 scale: 1.2                           # read-only, optional: size of header, labels and tiles (default: follows the size of the card)
 map: false                           # true: mini-map of where the car is (Home Assistant 2026.11+), see "Mini-map" above

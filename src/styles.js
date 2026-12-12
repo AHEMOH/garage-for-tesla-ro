@@ -229,7 +229,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .cl,.tile,.card,.mapcard{position:relative;min-width:0;background:var(--glass);border:1px solid var(--glass-b);-webkit-backdrop-filter:blur(16px) saturate(170%);backdrop-filter:blur(16px) saturate(170%);box-shadow:inset 0 1px 0 var(--glass-hi),0 10px 30px rgba(0,0,0,.16)}
 /* the shield */
 .isum{display:flex;align-items:center;gap:calc(11*var(--u));font-weight:700;color:var(--fg)}
-.isum.ok{color:var(--green)} .isum.warn{color:var(--orange)}
+.isum.ok{color:var(--green)} .isum.warn{color:var(--orange)} .isum.none{color:var(--fg2)}
 .root.light .isum.warn{color:#b25400} .root.light .isum.ok{color:#1d8a3e}
 .isum.hero{font-size:calc(21*var(--u));line-height:1.25;padding:calc(13*var(--u)) calc(17*var(--u));border-radius:calc(16*var(--u));background:color-mix(in srgb,currentColor 13%,transparent);border:1px solid color-mix(in srgb,currentColor 32%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
 .isum.hero ha-icon{--mdc-icon-size:calc(33*var(--u));flex:none}
@@ -261,6 +261,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .ch em{position:absolute;right:calc(3*var(--u));top:calc(2*var(--u));font-style:normal;font-size:calc(8.5*var(--u));font-weight:800;line-height:1;color:inherit;opacity:.85}
 /* overheat protection and sentry mode: they run on their own while parked and draw power, so each is a tile that lights up */
 .gds{display:grid;gap:calc(10*var(--u))}
+/* last known state (no data from the car right now): the car's own values a little paler */
+.root.lk .isum,.root.lk .cl,.root.lk .gds{opacity:.72;filter:saturate(.6)}
 .tile{display:flex;flex-direction:column;justify-content:center;gap:calc(4*var(--u));min-width:0;padding:calc(10*var(--u)) calc(14*var(--u));border-radius:calc(14*var(--u));--tc:var(--fg2)}
 .tile .th{font-size:calc(12.5*var(--u))} .tile .th ha-icon{--mdc-icon-size:calc(19*var(--u));flex:none;color:var(--tc)}
 .tile small{font-size:calc(15*var(--u));font-weight:600;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
